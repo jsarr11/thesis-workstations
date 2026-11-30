@@ -505,3 +505,25 @@ Admin dashboard
 ☑ ΚΑΝΟΝΑΣ A.8.7: ΟΛΟΚΛΗΡΩΘΗΚΕ· TIER 1 ΟΛΟΚΛΗΡΩΘΗΚΕ
 ☐ Screenshots A.8.7· καθάρισμα του eicar-test image στο VM (εντολές στο 10, ενότητα 8)
 ☐ Επόμενος κανόνας (Tier 2)
+
+Κατάσταση κανόνων Tier 1-2 (30/11/2026 21:06)  ✅ πλήρης · 🟡 μισός · ❌ δεν ξεκίνησε
+Tier 1 (ολοκληρώθηκε)
+  ✅ A.8.9  Configuration management          λείπουν: screenshots
+  ✅ A.8.28 Secure coding                     λείπουν: screenshots
+  ✅ A.8.7  Protection against malware        λείπουν: screenshots· malware μέσα στο workstation όσο τρέχει (μελλοντικά)
+  ✅ A.8.31 Separation of environments        λείπουν: screenshots
+  ✅ A.8.12 Data leakage prevention           λείπουν: screenshots· secrets μέσα στα images (μαζί με A.8.8)
+  ✅ A.8.25 Secure development life cycle     από την αρχιτεκτονική
+  🟡 A.8.27 Secure system architecture        28 → 2 FAIL: 1.1.20 αποδεκτό, 5.1.6 ΑΝΟΙΧΤΟ
+Tier 2
+  ✅ A.8.2  Privileged access rights          λείπουν: screenshots
+  ✅ A.8.6  Capacity management               προαιρετικά: LimitRange/ResourceQuota στο namespace
+  🟡 A.8.8  Technical vulnerabilities         υπάρχει script Trivy· λείπει ο κανόνας στο engine (block CRITICAL/HIGH)
+  🟡 A.8.15 Logging                           υπάρχει audit trail· λείπει ο έλεγχος του audit logging του k3s
+  ❌ A.8.20 Network controls                  NetworkPolicies
+  ❌ A.8.22 Segregation of networks           NetworkPolicy ανά namespace/περιβάλλον (μαζί με A.8.20)
+Σειρά:
+  ☐ 1. A.8.8 (Trivy)
+  ☐ 2. A.8.20 + A.8.22 (NetworkPolicies)
+  ☐ 3. A.8.15 (audit logging του k3s)
+  ☐ 4. Στο τέλος: 5.1.6 του A.8.27 και όλα τα screenshots
