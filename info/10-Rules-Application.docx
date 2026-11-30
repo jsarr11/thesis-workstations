@@ -340,3 +340,166 @@ Pod Security Admission: το enforce μένει baseline. Το restricted θέλ
     Σημείωση: στο report το setting_changed_by του A.8.28 είναι null μέχρι να αλλάξει ο κανόνας από admin
     (τον έβαλε το migration)· μετά γράφει το email του admin.
     Κάλυψη: ο A.8.28 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots (09-to-do, S20–S25).
+
+
+
+
+Tier 2
+
+
+
+3. A.8.2 Privileged access rights (30/11/2026 12:07, 08-workflow Step 44)
+
+Τι λέει το ISO
+
+"The allocation and use of privileged access rights shall be restricted and managed." (ISO/IEC 27001:2022, Annex A.8.2)
+
+Δηλαδή: τα δικαιώματα "διαχειριστή" (root, admin) δίνονται μόνο όπου χρειάζονται, ελεγχόμενα, και ποτέ από προεπιλογή.
+Ο έλεγχος είναι ευρύς (λογαριασμοί διαχειριστών, MFA, ρόλοι). Στο project καλύπτουμε ΕΝΑ μετρήσιμο κομμάτι του:
+κανένα workstation δεν παίρνει προνόμια του πυρήνα του Linux (capabilities) ούτε τρέχει ως privileged container.
+
+Επίσημο mapping CIS Controls v8 → ISO (Step 39): A.8.2 → 4.7, 5.4, 6.5, 6.8, 12.8, όλα "Subset"
+(το safeguard καλύπτει μέρος του control, το control είναι ευρύτερο):
+    4.7  Manage Default Accounts on Enterprise Assets and Software           → images (ο προεπιλεγμένος χρήστης με sudo)
+    5.4  Restrict Administrator Privileges to Dedicated Administrator Accounts → ρόλοι admin/developer στο portal (υπάρχουν)
+    6.5  Require MFA for Administrative Access                                 → δεν υπάρχει MFA (εκτός εύρους, μελλοντικά)
+    6.8  Define and Maintain Role-Based Access Control                         → ρόλοι στο portal· RBAC στο k3s με τον A.8.3
+    12.8 Establish and Maintain Dedicated Computing Resources for All Administrative Work → εκτός εύρους
+Το mapping δεν αναφέρει το CIS Kubernetes Benchmark 5.2.2, 5.2.8–5.2.10. Η αντιστοίχιση στον A.8.2 είναι απόφαση του
+project (Tier 2, #11 της αρχικής ανάλυσης, και ο διαχωρισμός της ενότητας 1: A.8.2 → 5.2.2, 5.2.8, 5.2.9, 5.2.10).
+
+Εξήγηση
+
+CIS Kubernetes Benchmark v1.8:
+    5.2.2  Minimize the admission of privileged containers
+    5.2.8  Minimize the admission of containers with the NET_RAW capability
+    5.2.9  Minimize the admission of containers with added capabilities
+    5.2.10 Minimize the admission of containers with capabilities assigned
+
+Τι είναι τα capabilities: το Linux χωρίζει τη δύναμη του root σε περίπου 40 κομμάτια (π.χ. CHOWN = αλλαγή ιδιοκτήτη
+αρχείων, SETUID = αλλαγή χρήστη, NET_RAW = "ωμά" πακέτα δικτύου, SYS_ADMIN = σχεδόν τα πάντα).
+Χωρίς ρύθμιση στο manifest, το container runtime (containerd στο k3s) δίνει σε κάθε container ένα προεπιλεγμένο
+σύνολο από αυτά (π.χ. CHOWN, DAC_OVERRIDE, SETUID, SETGID, NET_RAW, KILL). Ο χρήστης 1000 δεν τα χρησιμοποιεί άμεσα,
+αλλά αν μια διεργασία γίνει root (π.χ. με sudo ή με αρχείο setuid), τα παίρνει.
+Το manifest μπορεί:
+    - capabilities.drop: ["ALL"]   → το container δεν έχει ΚΑΝΕΝΑ capability, ούτε ως root.
+    - capabilities.add: [...]      → ζητά επιπλέον capabilities.
+    - privileged: true             → όλα τα capabilities και πρόσβαση στις συσκευές του host (σχεδόν ίδιο με root στον host).
+
+Πώς το λύνω
+
+Τέσσερις έλεγχοι στο engine (ίδια λογική με A.8.9 και A.8.28: remediate όταν η διόρθωση δεν αλλάζει τι κάνει το Pod,
+αλλιώς block):
+    CIS 5.2.10  capabilities.drop σε κάθε container και init container
+        λείπει ή δεν περιέχει ακριβώς "ALL"   → διόρθωση: capabilities.drop: ["ALL"]
+                                                 (τυχόν άλλα drop αντικαθίστανται, το ALL τα περιέχει· το "all" γίνεται "ALL",
+                                                  όπως το ζητά και το Pod Security "restricted")
+        περιέχει "ALL"                        → PASS
+    CIS 5.2.2   privileged: true σε container → BLOCK
+    CIS 5.2.8   NET_RAW (ή ALL) στο capabilities.add → BLOCK
+    CIS 5.2.9   άλλο capability στο capabilities.add → BLOCK (επιτρέπεται μόνο NET_BIND_SERVICE, όπως στο "restricted")
+    Το πρόθεμα CAP_ και τα πεζά γράμματα αναγνωρίζονται (CAP_NET_RAW = NET_RAW).
+    Γιατί block και όχι διόρθωση στα 5.2.2, 5.2.8, 5.2.9: ο συντάκτης ζήτησε ρητά το προνόμιο, άρα το workload πιθανόν
+    το χρειάζεται· αν το αφαιρούσαμε σιωπηλά, θα χαλούσε. Αλλαγή σε σχέση με την αρχική ανάλυση (04, §11: "αν βρει
+    privileged: true, το αλλάζει σε false"): για τον ίδιο λόγο που ο A.8.28 μπλοκάρει το ρητό runAsNonRoot: false.
+    Το NET_RAW δεν χρειάζεται δικό του drop: φεύγει με το drop ALL του 5.2.10. Το 5.2.8 πιάνει μόνο τη ρητή προσθήκη του.
+
+Σχέση με τους άλλους κανόνες
+    A.8.9 (5.2.6, allowPrivilegeEscalation: false): η διεργασία ΔΕΝ μπορεί να γίνει root (no_new_privs, το sudo αποτυγχάνει).
+    A.8.28 (5.2.7, runAsNonRoot: true): το container ΔΕΝ ξεκινά ως root.
+    A.8.2 (5.2.10, drop ALL): ακόμη κι αν κάποια διεργασία γίνει root, ΔΕΝ έχει κανένα προνόμιο του πυρήνα.
+    Τρία ανεξάρτητα επίπεδα (άμυνα σε βάθος). Με τον A.8.9 ON, ο A.8.2 είναι το δεύτερο δίχτυ ασφαλείας.
+    Το privileged: true το μπλοκάρει και ο A.8.9 (το 5.2.6 δεν διορθώνεται σε privileged container), αλλά ο σωστός
+    "ιδιοκτήτης" του ελέγχου είναι ο A.8.2 (5.2.2).
+
+Τι ΔΕΝ αλλάζει
+    - manager/: κανένας κώδικας. Ο κανόνας μπαίνει στο Policy Checklist με το migration 005 και ο Manager τον στέλνει
+      αυτόματα στο engine.
+    - Dockerfiles: τα images τρέχουν ως USER 1000 και το OpenVSCode Server ακούει στη θύρα 3000 (πάνω από 1024),
+      άρα δεν χρειάζονται κανένα capability.
+    - Namespace: μένει enforce baseline. Το baseline ήδη απορρίπτει privileged: true και capabilities.add εκτός μιας
+      μικρής λίστας (π.χ. SYS_ADMIN, NET_RAW), οπότε είναι η δεύτερη γραμμή άμυνας και για τον A.8.2.
+      Το restricted (απαιτεί και drop ALL) θέλει επιπλέον seccompProfile (CIS 5.7.2) → ξεχωριστό βήμα.
+
+Υλοποίηση του A.8.2 (30/11/2026 12:07)
+
+Πού βρίσκεται
+    compliance-engine/src/rules/a-8-2-privileged-access.js   (ο κανόνας)
+    compliance-engine/src/rules/index.js                      (μία γραμμή· ruleset 0.3.0, engine 0.3.0)
+    compliance-engine/test/privileged-access.test.js          (12 tests)
+    database/migrations/005_a82_privileged_access.sql         (A.8.2 στα 3 profiles, ON)
+    deploy/k8s/workstations-namespace.yaml                    (μόνο το σχόλιο για το restricted)
+
+Στο σημερινό manifest των workstations ο κανόνας βρίσκει μία παράβαση: το 5.2.10 (λείπει το drop ALL).
+Με τον κανόνα ON: container με securityContext.capabilities.drop = ["ALL"], report REMEDIATED.
+Με τον κανόνα OFF: το manifest μένει ίδιο, report VIOLATION_NOT_ENFORCED με το ποιος τον έκλεισε.
+Με ON και τους τρεις κανόνες: 12 έλεγχοι, 9 PASS, 3 REMEDIATED (5.2.6, 5.2.7a, 5.2.10), ALLOW.
+    container securityContext = { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+    Pod securityContext       = { runAsNonRoot: true }
+
+Αποδεικτικά (για ISO)
+    Ίδια με τους A.8.9 και A.8.28: report ανά workstation (workspace-logs), log αποφάσεων, εγγραφές COMPLIANCE / A.8.2
+    στο Audit Trail, SHA-256 κάθε report. Δείγμα: compliance-engine/examples/sample-report.json (ξαναπαράχθηκε με τους
+    τρεις κανόνες, ίδιο αρχικό manifest με το προηγούμενο δείγμα: ίδιο sha256_before).
+
+Δοκιμές
+    43 unit tests του engine (31 + 12 νέα), όλα PASS.
+    Integration test (νέο harness στο scratchpad, γιατί το παλιό χάθηκε): πραγματική PostgreSQL 15, ο πραγματικός Manager
+    (server.js, εφαρμόζει μόνος του τα migrations), ο πραγματικός Compliance Engine και ψεύτικο Kubernetes API που
+    καταγράφει τι στέλνει ο Manager. Όλα μέσω HTTP, όπως στο VM: login, Policy Checklist, αίτημα, έγκριση, report.
+    57 έλεγχοι, όλοι PASS:
+        - migration 005: εφαρμόζεται στην εκκίνηση, επανεκτελέσιμο, A.8.2 στο checklist των 3 profiles (ON, με ISO/CIS)
+        - ο developer δεν βλέπει το checklist (403)
+        - όλοι ON: στο Kubernetes φτάνει allowPrivilegeEscalation: false + drop ALL + runAsNonRoot: true, 3 REMEDIATED,
+          unknown_rules: [] (ο engine ξέρει όλους τους κανόνες του checklist), εγγραφή A.8.2 REMEDIATED στο Audit Trail
+        - A.8.2 OFF: χωρίς drop, DISABLED_VIOLATIONS_FOUND, το report γράφει ποιος και πότε τον έκλεισε
+        - A.8.2 ON + A.8.9 OFF: μόνο drop ALL· όλοι OFF: το manifest φτάνει αμετάβλητο
+        - Data Analyst και DevOps: drop ALL από προεπιλογή
+        - αλλοιωμένο report → η λήψη απορρίπτεται (HTTP 502, integrity)
+        - engine κλειστό → FAILED, τίποτα στο Kubernetes (fail-closed)
+
+Δοκιμή στο VM (εκκρεμεί, την κάνει ο χρήστης μετά το push)
+    1. Μετά το deploy: curl -s http://localhost:5100/health → "rules":["A.8.9","A.8.28","A.8.2"]
+       pm2 logs manager → [MIGRATE] Applied 005_a82_privileged_access.sql· Policy Checklist → A.8.2 σε κάθε profile (ON).
+    2. Νέο workstation (και οι τρεις ON). Στο terminal του workstation:
+         grep Cap /proc/self/status          → CapBnd: 0000000000000000 (κανένα capability)
+       Στο VM:
+         kubectl get pod <pod> -n workstations -o jsonpath='{.spec.containers[0].securityContext}'
+           → {"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
+       workspace-logs: A.8.2 → REMEDIATED, CIS-5.2.10 before: null, after: ["ALL"].
+    3. A.8.2 OFF για το profile, νέο workstation: grep Cap /proc/self/status → CapBnd μη μηδενικό (το σύνολο του runtime),
+       jsonpath χωρίς capabilities, report VIOLATION_NOT_ENFORCED με το email του admin.
+    4. A.8.2 ON + A.8.9 OFF (το sudo δεν μπλοκάρεται από no_new_privs):
+         sudo whoami ; sudo grep Cap /proc/self/status
+       Αναμένεται: είτε το sudo αποτυγχάνει (χωρίς SETUID/SETGID δεν μπορεί να αλλάξει χρήστη) είτε δίνει root χωρίς
+       κανένα capability. Θα καταγραφεί ό,τι δείξει το VM.
+    5. Ότι το Kubernetes απορρίπτει τα ρητά προνόμια και χωρίς την πλατφόρμα (Pod Security baseline):
+         kubectl run cap-test -n workstations --image=busybox --restart=Never \
+           --overrides='{"spec":{"containers":[{"name":"cap-test","image":"busybox","command":["sleep","10"],"securityContext":{"capabilities":{"add":["SYS_ADMIN"]}}}]}}'
+           → αναμένεται: Forbidden ... violates PodSecurity "baseline:latest": non-default capabilities
+         kubectl run priv-test -n workstations --image=busybox --restart=Never \
+           --overrides='{"spec":{"containers":[{"name":"priv-test","image":"busybox","command":["sleep","10"],"securityContext":{"privileged":true}}]}}'
+           → αναμένεται: Forbidden ... violates PodSecurity "baseline:latest": privileged
+       (αν κάποιο δημιουργηθεί: kubectl delete pod <όνομα> -n workstations)
+
+Κάλυψη (τι καλύπτει και τι όχι)
+    καλύπτεται     → runtime: κανένα workstation δεν έχει Linux capabilities ή privileged (CIS K8s 5.2.2, 5.2.8–5.2.10),
+                     με ON/OFF ανά profile και αποδεικτικά
+    μερικώς        → 4.7 (default accounts): το sudo του image μένει, αλλά οι A.8.9 και A.8.2 το εξουδετερώνουν
+                     5.4, 6.8 (ρόλοι): ρόλοι admin/developer στο portal· RBAC των components στο k3s με τον A.8.3
+    δεν καλύπτεται → 6.5 (MFA για admin), 12.8 (αποκλειστικοί πόροι για διαχείριση) → μελλοντική εργασία / εκτός εύρους
+Pod Security Admission: το enforce μένει baseline (απόφαση σε ξεχωριστό βήμα, μαζί με το seccompProfile, CIS 5.7.2).
+Με τους τρεις κανόνες ON, η προειδοποίηση restricted θα αναφέρει πλέον μόνο το seccompProfile.
+
+Πηγές
+    - CIS Kubernetes Benchmark v1.8, 5.2.2, 5.2.8, 5.2.9, 5.2.10 (μέσω K3s CIS 1.8 Self-Assessment Guide:
+      https://docs.k3s.io/security/self-assessment-1.8)
+    - Kubernetes docs, Pod Security Standards (baseline: capabilities, privileged· restricted: drop ALL):
+      https://kubernetes.io/docs/concepts/security/pod-security-standards/
+    - Kubernetes docs, Set capabilities for a Container:
+      https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+    - Linux man page capabilities(7)
+    - CIS Controls v8 mapping to ISO/IEC 27001:2022 (info/CIS-27001-Mapping)
+
+Συμπλήρωση A.8.2 (30/11/2026 12:25): στο integration test προστέθηκε και ο έλεγχος με λάθος API key (fail-closed, HTTP 401 στο Audit Trail).
+    Σύνολο: 62 έλεγχοι, όλοι PASS (όχι 57 όπως γράφει παραπάνω). Δεν προσομοιώνει το kube-bench, όπως το παλιό harness.

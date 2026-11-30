@@ -2,7 +2,7 @@
 
 > Αυτόνομο εργαλείο ελέγχου συμμόρφωσης (compliance) και αυτόματης αποκατάστασης (auto-remediation) για workloads σε Kubernetes, με βάση το ISO/IEC 27001:2022 Annex A.8 και τα CIS Benchmarks.
 
-**Κατάσταση (v0.2.0):** λειτουργεί το API (`/evaluate`) με δύο κανόνες, **A.8.9 Configuration management** και **A.8.28 Secure coding**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
+**Κατάσταση (v0.3.0):** λειτουργεί το API (`/evaluate`) με τρεις κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding** και **A.8.2 Privileged access rights**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
 
 ---
 
@@ -24,7 +24,7 @@
 
 ```
                       ┌──────────── Compliance Engine ─────────────────────────────────────┐
-Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.2
+Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.3
 Πλατφόρμα ───────────► POST /cluster/scan επανεξέταση cluster (kube-bench + PSA)    ✅ v0.1
 Οποιοσδήποτε (kubectl) ► Admission Webhook  έλεγχος ό,τι μπαίνει στο cluster          σχέδιο
 CI/CD ───────────────► CLI                έλεγχος αρχείων YAML πριν από το merge     σχέδιο
@@ -82,11 +82,22 @@ CI/CD ───────────────► CLI                έλε
 
 Ο κανόνας **δεν** ορίζει UID (`runAsUser`): κάθε πλατφόρμα έχει τα δικά της images και UID. Με `runAsNonRoot: true` το kubelet αρνείται να ξεκινήσει container που θα έτρεχε ως root. Προϋπόθεση: το image να δηλώνει αριθμητικό χρήστη (π.χ. `USER 1000`), αλλιώς το kubelet δεν μπορεί να το επαληθεύσει και το container δεν ξεκινά.
 
+**A.8.2 Privileged access rights**: CIS Kubernetes Benchmark v1.8, §5.2.2, §5.2.8, §5.2.9, §5.2.10 (privileged containers και Linux capabilities)
+
+| CIS | Έλεγχος | Αν παραβιάζεται |
+|---|---|---|
+| 5.2.10 | `capabilities.drop: ["ALL"]` σε κάθε container και init container | διόρθωση: `drop: ["ALL"]` (άλλα `drop` αντικαθίστανται, το `ALL` τα περιέχει) |
+| 5.2.2 | `privileged: true` | μπλοκάρισμα |
+| 5.2.8 | `NET_RAW` (ή `ALL`) στο `capabilities.add` | μπλοκάρισμα |
+| 5.2.9 | άλλο capability στο `capabilities.add` (επιτρέπεται μόνο το `NET_BIND_SERVICE`) | μπλοκάρισμα |
+
+Χωρίς ρύθμιση, το container runtime δίνει σε κάθε container ένα προεπιλεγμένο σύνολο capabilities (π.χ. `CHOWN`, `SETUID`, `NET_RAW`), που ισχύουν όταν μια διεργασία γίνει root (π.χ. με `sudo`). Με `drop: ["ALL"]` ακόμη και ο root μέσα στο container δεν έχει κανένα προνόμιο του πυρήνα. Ό,τι ζητά ρητά το manifest (`privileged`, `capabilities.add`) δεν αλλάζει σιωπηλά, αφού το workload μπορεί να το χρειάζεται: το deployment μπλοκάρεται.
+
 ### Σχεδιασμένοι (Tiers 1–3, 22 έλεγχοι του Annex A.8)
 
 | Τρόπος υλοποίησης | Έλεγχοι |
 |---|---|
-| Έλεγχος και διόρθωση manifest | A.8.31, A.8.12, A.8.6, A.8.2, A.8.16, A.8.29, A.8.24, A.8.21 |
+| Έλεγχος και διόρθωση manifest | A.8.31, A.8.12, A.8.6, A.8.16, A.8.29, A.8.24, A.8.21 |
 | Εξωτερικά εργαλεία (Trivy, ClamAV, Cosign, kube-bench) | A.8.7, A.8.8, A.8.12 (secrets στο image), A.8.4, A.8.27, A.8.20, A.8.22, A.8.15 |
 | Μέσω webhook (ποιος κάνει το αίτημα) | A.8.5, A.8.32, A.8.3 (μόνο report) |
 | Ιδιότητες του ίδιου του εργαλείου | A.8.25 (shift-left έλεγχος), A.8.26 (δυναμικοί κανόνες) |
