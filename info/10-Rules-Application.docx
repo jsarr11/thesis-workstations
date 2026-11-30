@@ -1233,3 +1233,24 @@ NIST SP 800-190 §4.1.3 (Embedded malware): τα images μπορεί να περ
     workstation παλαιότερο της 0.7.1 (με token) έτρεχε ακόμα, (β) το pod του kube-bench. Πρώτο βήμα της διερεύνησης:
     kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,SA:.spec.serviceAccountName,AUTO:.spec.automountServiceAccountToken
     (χωρίς workstations παλαιότερα της 0.7.1) και νέο scan. Έτσι γράφτηκε και στο 001-Draft (8.4).
+
+
+Δοκιμή του A.8.7 στο VM (30/11/2026, 08-workflow Step 56): ΕΠΙΤΥΧΗΣ με καθαρά images· εκκρεμούν EICAR και OFF
+    1. health → {"status":"UP","engine":"0.8.0","ruleset":"0.7.0","rules":["A.8.9","A.8.28","A.8.2","A.8.6","A.8.31","A.8.12","A.8.7"]}
+    2. Σάρωση στο deploy (scan 4ca952d2-0cdb-4c93-9de8-752229aafc64): COMPLETED, 3 images CLEAN, 0 infected, 0 error
+         developer    sha256:afe520f9550b6635176d92149833c6b9cd3435e7d12e6e028eee211b6b91802c
+         data-analyst sha256:f44d5c8e876ac9dd0243ea17e2b86002f87427301219ed8b2f70b5fa296e152f
+         devops       sha256:2f7f31a970ecd8058bd6c895fc1fd04ded00b58e3bf9087c002ad7d78cf7831b
+       Πριν: 2325 MB μνήμη διαθέσιμη, 8239 MB δίσκος (όρια 1536/1024).
+       freshclam ok: daily 28196 → 28197· main 63 και bytecode 339 ήδη ενημερωμένα· 3.628.221 υπογραφές.
+       clamscan: 79000 αρχεία, 12779 φάκελοι, 2.68 GiB, 0 μολυσμένα, 1574 s (26 λεπτά 14 s).
+       Όλη η σάρωση 17:51:25 → 18:18:48 (27 λεπτά 23 s): το πρώτο deploy με τον κανόνα κράτησε σχεδόν μισή ώρα παραπάνω.
+       Μετά: data/malware/mnt άδειο (κανένα mount), 1 αρχείο στο data/images. free -h: 2.3Gi available, swap 12Mi.
+    3. node src/malware.js workstation-profile:developer →
+         [MALWARE] workstation-profile:developer: CLEAN (scan 4ca952d2-…, same digest, < 24h) — skipped
+    4. workstation-admin-8211, Software Developer, όλοι ON (report 141338f9-c766-4e43-b0cc-164c6bfb58ce): ανοίγει·
+       ALLOW, 20 έλεγχοι, 13 PASS, 7 REMEDIATED· A.8.7 COMPLIANT, parameters platform max_age_days 30·
+       A87-1 PASS με evidence: digest sha256:afe520f9… (ίδιο με της σάρωσης), scan_id 4ca952d2-…,
+       scan_report_sha256 704eed7745b4382d77e5bc900e247e0131b2caf7dc1bacf66ec690200016b774, age_days 0,
+       scanner "ClamAV 1.5.5/28197/Mon Nov 30 06:27:54 2026".
+    Εκκρεμούν: βήμα 5 (EICAR → INFECTED και DENY) και βήμα 6 (A.8.7 OFF).
