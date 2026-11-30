@@ -616,3 +616,53 @@ Fail-closed (τι σημαίνει και πού είναι):
     - Αν ρωτήσουν "πώς ξέρεις ότι δεν επηρεάστηκε τίποτα άλλο;" → το kubectl δούλευε, το Pod ήταν ξανά Running, ο Manager
       και το VM συνέχισαν κανονικά. Αυτός είναι ο σκοπός του κανόνα: το πρόβλημα μένει μέσα στο workstation.
     - Το Data Analyst δεν δοκιμάστηκε στο VM· τις τιμές του τις ελέγχει το integration test (93/93).
+
+
+
+
+
+====================================================================
+5. A.8.31 Separation of environments  (κώδικας και tests έτοιμα, 30/11/2026 13:43· εκκρεμεί η δοκιμή στο VM)
+====================================================================
+
+5.1 Τι ζητάει το ISO, με απλά λόγια
+    "Ανάπτυξη, δοκιμές και παραγωγή να είναι χωριστά." Αν κάποιος πειράξει κάτι στο development, να μην πειράξει παραγωγή.
+    Τα workstations ΕΙΝΑΙ περιβάλλοντα ανάπτυξης. Άρα πρέπει να ζουν σε δικό τους χώρο στο cluster.
+
+5.2 Από το ISO στο CIS
+    - Επίσημο mapping: A.8.31 → 16.8 "Separate Production and Non-Production Systems", "Equivalent".
+      Πρώτος κανόνας μας με πλήρη αντιστοιχία (οι άλλοι ήταν "Subset" ή χωρίς mapping). Καλό σημείο για την παρουσίαση.
+    - CIS Kubernetes 5.7.1 (namespaces ως όρια) και 5.7.4 (όχι στο default).
+
+5.3 Ο μηχανισμός (να το ξέρω)
+    - Namespace = «δωμάτιο» στο cluster. Σε αυτό κρέμονται οι κανόνες: ποιος έχει πρόσβαση (RBAC), Pod Security,
+      NetworkPolicies, quotas. Το default δεν έχει κανέναν από αυτούς τους κανόνες, γι' αυτό το CIS λέει «όχι εκεί».
+    - Label environment=development: «ετικέτα» στο Pod. Τα NetworkPolicies και οι quotas διαλέγουν Pods με ετικέτες.
+      Χωρίς ετικέτα δεν μπορείς να πεις «development δεν μιλά με production».
+
+5.4 Οι δύο έλεγχοι (compliance-engine/src/rules/a-8-31-environment-separation.js)
+    A831-1: namespace. Λείπει → μπαίνει «workstations». default ή namespace του συστήματος ή άλλο → BLOCK.
+    A831-2: label environment. Λείπει → μπαίνει «development». Άλλη τιμή → BLOCK.
+    Ίδια αρχή με όλους: ό,τι λείπει συμπληρώνεται, ό,τι ζητήθηκε ρητά και είναι λάθος μπλοκάρεται με αιτιολογία.
+    (Το 04 έλεγε «μεταφορά από το default». Το αλλάξαμε σε block για συνέπεια· να το πω αν ρωτήσουν.)
+
+5.5 Παράμετροι
+    Στη στήλη «Τιμή»: namespace=workstations, environment=development (ίδιος μηχανισμός με τον A.8.6, καμία αλλαγή στον Manager).
+    ΠΡΟΣΟΧΗ: το namespace πρέπει να είναι ίδιο με το K8S_NAMESPACE του Manager· αλλιώς το Kubernetes αρνείται το Pod
+    και το workstation γίνεται FAILED. Δηλαδή λάθος ρύθμιση = κανένα workstation, όχι workstation σε λάθος μέρος (fail-closed).
+
+5.6 Ειλικρινές σημείο (πιθανή ερώτηση: «αφού ήδη τα βάζετε στο workstations, τι προσφέρει;»)
+    - Στη ΔΙΚΗ μας πλατφόρμα ο Manager ήδη κάνει deploy στο workstations. Με τον κανόνα OFF το Pod πάλι πάει εκεί.
+    - Τι προσφέρει: (1) το namespace γράφεται ΜΕΣΑ στο manifest και στο report (αποδεικτικό ανά workstation),
+      (2) το label environment, που δεν υπήρχε, (3) ο engine είναι ανεξάρτητο εργαλείο: για άλλη πλατφόρμα ή για
+      manifest με ρητό default, ο κανόνας το μπλοκάρει. Το λέω ευθέως, δεν το παρουσιάζω ως νέα απομόνωση.
+
+5.7 Τι ΔΕΝ καλύπτει
+    - NetworkPolicies ανάμεσα στα περιβάλλοντα (A.8.20/A.8.22, επόμενοι κανόνες). Το label είναι η προετοιμασία.
+    - Σήμερα υπάρχει μόνο development. Test/production θα ήταν άλλα namespaces/τιμές ανά profile.
+    - Δεύτερη γραμμή άμυνας στο cluster για το default (Kyverno/Gatekeeper): δεν υπάρχει.
+
+5.8 Πού είναι τι
+    - Κανόνας: a-8-31-environment-separation.js· workload.js (getPodMetadata)· engine.js (περνά και το manifest).
+    - Tests: environment-separation.test.js (11). Σύνολο 66/66. Integration 114/114.
+    - Migration 007. Έκδοση 0.5.0.
