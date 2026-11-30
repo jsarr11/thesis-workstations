@@ -2,7 +2,7 @@
 
 > Αυτόνομο εργαλείο ελέγχου συμμόρφωσης (compliance) και αυτόματης αποκατάστασης (auto-remediation) για workloads σε Kubernetes, με βάση το ISO/IEC 27001:2022 Annex A.8 και τα CIS Benchmarks.
 
-**Κατάσταση (v0.5.0):** λειτουργεί το API (`/evaluate`) με πέντε κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management** και **A.8.31 Separation of environments**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
+**Κατάσταση (v0.6.0):** λειτουργεί το API (`/evaluate`) με έξι κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management**, **A.8.31 Separation of environments** και **A.8.12 Data leakage prevention**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
 
 ---
 
@@ -24,7 +24,7 @@
 
 ```
                       ┌──────────── Compliance Engine ─────────────────────────────────────┐
-Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.5
+Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.6
 Πλατφόρμα ───────────► POST /cluster/scan επανεξέταση cluster (kube-bench + PSA)    ✅ v0.1
 Οποιοσδήποτε (kubectl) ► Admission Webhook  έλεγχος ό,τι μπαίνει στο cluster          σχέδιο
 CI/CD ───────────────► CLI                έλεγχος αρχείων YAML πριν από το merge     σχέδιο
@@ -111,11 +111,21 @@ CI/CD ───────────────► CLI                έλε
 
 Παράμετροι: `namespace=workstations, environment=development` (κείμενο ή αντικείμενο). Χωρίς `namespace`, ένα manifest χωρίς namespace μπλοκάρεται, γιατί το εργαλείο δεν ξέρει πού ανήκει· το `environment` έχει προεπιλογή `development`. Ρητό namespace δεν αλλάζει σιωπηλά. Το label επιτρέπει σε NetworkPolicies, quotas και ελέγχους να ξεχωρίζουν τα περιβάλλοντα.
 
+**A.8.12 Data leakage prevention**: CIS Kubernetes Benchmark v1.8, §5.4.1 (secrets ως αρχεία, όχι ως μεταβλητές)· NSA/CISA Kubernetes Hardening Guide και CIS Docker Benchmark (root filesystem μόνο για ανάγνωση)
+
+| Έλεγχος | Τι κοιτάει | Αν παραβιάζεται |
+|---|---|---|
+| A812-1 | `securityContext.readOnlyRootFilesystem` σε κάθε container και init container | λείπει: διόρθωση σε `true` και ένα `emptyDir` για κάθε εγγράψιμο φάκελο της πλατφόρμας που δεν έχει ήδη volume· ρητό `false`: μπλοκάρισμα |
+| A812-2 | μεταβλητή με όνομα κωδικού/κλειδιού (`PASSWORD`, `SECRET`, `TOKEN`, `API_KEY` κ.λπ.) και ρητή τιμή `value` | μπλοκάρισμα· η τιμή δεν γράφεται στο report, μόνο το όνομα της μεταβλητής |
+| CIS-5.4.1 | `env[].valueFrom.secretKeyRef` και `envFrom[].secretRef` | μπλοκάρισμα (η εφαρμογή πρέπει να διαβάζει το secret από αρχείο) |
+
+Παράμετροι: `writable=/home/workspace, /tmp` (κείμενο ή αντικείμενο `{ writable: [...] }`). Χωρίς παραμέτρους εγγράψιμο είναι μόνο το `/tmp`. Φάκελος του συστήματος (`/usr`, `/etc`, `/bin`, `/lib`, `/proc`, `/sys`, `/dev` κ.λπ.) ή άκυρο path δεν γίνεται δεκτό, γιατί ένα volume εκεί θα έκρυβε τα αρχεία του image: ο κανόνας μπλοκάρει. Τα εγγράψιμα volumes είναι `emptyDir`: ζουν όσο το Pod, όπως και σήμερα τα αρχεία του container.
+
 ### Σχεδιασμένοι (Tiers 1–3, 22 έλεγχοι του Annex A.8)
 
 | Τρόπος υλοποίησης | Έλεγχοι |
 |---|---|
-| Έλεγχος και διόρθωση manifest | A.8.12, A.8.16, A.8.29, A.8.24, A.8.21 |
+| Έλεγχος και διόρθωση manifest | A.8.16, A.8.29, A.8.24, A.8.21 |
 | Εξωτερικά εργαλεία (Trivy, ClamAV, Cosign, kube-bench) | A.8.7, A.8.8, A.8.12 (secrets στο image), A.8.4, A.8.27, A.8.20, A.8.22, A.8.15 |
 | Μέσω webhook (ποιος κάνει το αίτημα) | A.8.5, A.8.32, A.8.3 (μόνο report) |
 | Ιδιότητες του ίδιου του εργαλείου | A.8.25 (shift-left έλεγχος), A.8.26 (δυναμικοί κανόνες) |

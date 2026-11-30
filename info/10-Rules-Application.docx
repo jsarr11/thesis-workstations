@@ -814,3 +814,111 @@ Label environment: τα NetworkPolicies και οι quotas επιλέγουν Po
     Παρατήρηση: στα reports το subject.namespace είναι null, γιατί ο Manager δεν βάζει namespace στο manifest (το δίνει
     στο αίτημα)· το σωστό namespace φαίνεται στο subject.context.namespace και στο after του A831-1.
     Κάλυψη: ο A.8.31 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots.
+
+
+
+
+
+6. A.8.12 Data leakage prevention (30/11/2026 16:14, 08-workflow Step 50)
+
+Τι λέει το ISO
+
+"Data leakage prevention measures shall be applied to systems, networks and any other devices that process, store or
+transmit sensitive information." (ISO/IEC 27001:2022, Annex A.8.12)
+
+Δηλαδή: μέτρα ώστε πληροφορίες (κωδικοί, κλειδιά, δεδομένα) να μη διαρρέουν εκεί που δεν πρέπει.
+Επίσημο mapping CIS Controls v8 → ISO: A.8.12 → 3.13 "Deploy a Data Loss Prevention Solution", 3.7 "Data Classification
+Scheme", 11.3 "Protect Recovery Data", όλα "Subset" (ο κανόνας καλύπτει μέρος του ελέγχου).
+Στο project (04, Tier 1 #5): «ανίχνευση secrets σε plain text, read-only root filesystem». Ο κανόνας κάνει ακριβώς αυτά τα
+δύο, μαζί με το CIS Kubernetes 5.4.1 (secrets ως αρχεία, όχι ως μεταβλητές).
+
+Εξήγηση
+
+    Read-only root filesystem (NSA/CISA Kubernetes Hardening Guide· CIS Docker Benchmark, «root filesystem mounted as read
+    only», 5.12 σε παλαιότερες εκδόσεις): κανείς, ούτε ο χρήστης ούτε κακόβουλος κώδικας, δεν αλλάζει τα προγράμματα και τις
+    ρυθμίσεις του image (/usr, /etc κ.λπ.) ούτε κρύβει εκεί αρχεία. Γράφεται μόνο σε δηλωμένους φακέλους.
+    CIS Kubernetes v1.8 5.4.1 "Prefer using Secrets as files over Secrets as environment variables": οι μεταβλητές
+    διαρρέουν εύκολα (logs, crash dumps, /proc/<pid>/environ, child processes).
+    Secrets ως απλό κείμενο στο manifest: όποιος διαβάζει το manifest (Git, logs, API) βλέπει τον κωδικό.
+
+Πώς το λύνω
+
+Τρεις έλεγχοι στο engine (compliance-engine/src/rules/a-8-12-data-leakage.js):
+    A812-1 (auto)  securityContext.readOnlyRootFilesystem σε κάθε container και init container
+        λείπει → true + ένα emptyDir για κάθε εγγράψιμο φάκελο του profile που δεν έχει ήδη volume
+                 (ονόματα a812-writable-0, -1, …, χωρίς σύγκρουση με υπάρχοντα volumes)
+        ρητό false → BLOCK (ρητή επιλογή δεν αλλάζει σιωπηλά, όπως σε A.8.2/A.8.28/A.8.31)
+    A812-2 (block) env[].value με όνομα κωδικού/κλειδιού (PASSWORD, PASSWD, SECRET, TOKEN, API_KEY, PRIVATE_KEY,
+        ACCESS_KEY, CREDENTIAL) και μη κενή τιμή → BLOCK. Η τιμή ΔΕΝ γράφεται στο report (μόνο το όνομα)· το PWD δεν
+        πιάνεται (είναι ο τρέχων φάκελος).
+    CIS-5.4.1 (block) env[].valueFrom.secretKeyRef ή envFrom[].secretRef → BLOCK (η εφαρμογή πρέπει να διαβάζει αρχείο,
+        δεν αλλάζει αυτόματα).
+Παράμετροι (στήλη «Τιμή», migration 008): writable=/home/workspace, /tmp για τα 3 profiles.
+    Γιατί αυτοί: στο VM (workstation-admin-9474, 30/11/2026 16:14) το find των αρχείων που γράφτηκαν μετά την εκκίνηση έδειξε μόνο
+    /home/workspace/.cache και /home/workspace/.openvscode-server (και το /etc/hosts, που το γράφει το Kubernetes ως
+    ξεχωριστό mount). Το /tmp χρειάζεται για προσωρινά αρχεία των εργαλείων.
+    Χωρίς παραμέτρους: μόνο /tmp. Άκυρο path, σχετικό path, «..», ή φάκελος του συστήματος (/usr, /etc, /bin, /lib, /proc,
+    /sys, /dev, /boot, /run κ.λπ.) → BLOCK, γιατί ένα volume εκεί θα έκρυβε τα αρχεία του image.
+
+Τι αλλάζει
+    compliance-engine/src/rules/a-8-12-data-leakage.js   (ο κανόνας)
+    compliance-engine/src/rules/index.js                 (μία γραμμή· engine/ruleset 0.6.0)
+    compliance-engine/test/data-leakage.test.js          (12 tests)· 5 υπάρχοντα tests: έκδοση και πλήθος ελέγχων
+    database/migrations/008_a812_data_leakage.sql        (A.8.12 ON στα 3 profiles με την τιμή)
+    manager/: ΚΑΜΙΑ αλλαγή. Το token του workstation είναι ήδη αρχείο από Secret (read-only mount), άρα CIS-5.4.1 PASS.
+
+Τι σημαίνει για τον χρήστη
+    Φτιάχνει και αλλάζει αρχεία κανονικά στο /home/workspace και στο /tmp. Δεν γράφει στο /usr, /etc κ.λπ. (ούτε ως root).
+    pip install --user, npm install στο project, git: δουλεύουν (γράφουν στο HOME). apt install: ήδη κομμένο από A.8.9.
+    Τα αρχεία χάνονται όταν τερματίζεται το Pod: ίδια συμπεριφορά με σήμερα (δεν υπάρχει μόνιμος δίσκος).
+    Πιθανή παρενέργεια: ό,τι είχε το image μέσα στο /home/workspace (π.χ. .bashrc) κρύβεται από το emptyDir· να ελεγχθεί
+    στο VM (ls -la /home/workspace με ON και OFF).
+
+Αποτέλεσμα στο σημερινό manifest
+    ON: readOnlyRootFilesystem: true, emptyDir στο /home/workspace και στο /tmp, report REMEDIATED (1 διόρθωση),
+        A812-2 και CIS-5.4.1 PASS.
+    Όλοι οι κανόνες ON: 19 έλεγχοι, 12 PASS, 7 REMEDIATED, ALLOW.
+    OFF: το manifest μένει ίδιο (ίδιο SHA-256), report DISABLED_VIOLATIONS_FOUND.
+
+Δοκιμές
+    78 unit tests (66 + 12): ON/OFF, OFF χωρίς καμία αλλαγή (ίδιο SHA-256), ήδη read-only (καμία αλλαγή), ρητό false (block),
+    secret ως μεταβλητή (env και envFrom, block· με OFF μόνο καταγραφή), secret ως απλό κείμενο (block, η τιμή δεν φτάνει
+    στο report, PWD και κενή τιμή δεν πιάνονται), απλές μεταβλητές/ConfigMap (PASS), υπάρχον volume σε εγγράψιμο φάκελο
+    και μοναδικά ονόματα, χωρίς παραμέτρους, παράμετροι ως αντικείμενο, άκυρες παράμετροι (6 περιπτώσεις), init
+    containers και Deployment, όλοι οι κανόνες μαζί.
+    Integration test 139/139 (ήταν 114): migration 008 και τιμή στο checklist, Pod με readOnlyRootFilesystem και 2 emptyDir,
+    το token volume μένει, A.8.12 OFF (κανένα volume), άκυρες τιμές (FAILED, τίποτα στο Kubernetes, BLOCKED), άλλα profiles.
+
+Δοκιμή στο VM (εκκρεμεί, την κάνει ο χρήστης μετά το push)
+    1. curl -s http://localhost:5100/health → "engine":"0.6.0", "rules":[…,"A.8.12"]
+       pm2 logs manager → [MIGRATE] Applied 008_a812_data_leakage.sql
+       Policy Checklist → A.8.12 ON σε κάθε profile, «Τιμή»: writable=/home/workspace, /tmp
+    2. Νέο workstation Software Developer (όλοι ON). Να ανοίγει το VS Code κανονικά. Στο terminal του workstation:
+         touch /home/workspace/a.txt && echo ok        → ok
+         touch /tmp/a.txt && echo ok                   → ok
+         touch /usr/local/a.txt                        → Read-only file system
+         grep -E ' / | /home/workspace | /tmp ' /proc/mounts   → το / με ro
+         ls -la /home/workspace
+       Στο VM: kubectl get pod <pod> -n workstations -o jsonpath='{.spec.containers[0].securityContext}{"
+"}{.spec.containers[0].volumeMounts}{"
+"}'
+       workspace-logs: A.8.12 REMEDIATED, A812-1 null → true, 19 έλεγχοι, 12 PASS, 7 REMEDIATED.
+    3. A.8.12 OFF, νέο workstation: ίδιες εντολές → το / με rw, touch /usr/local/a.txt → Permission denied (ο χρήστης 1000
+       δεν έχει δικαίωμα, αλλά το filesystem είναι εγγράψιμο)· report DISABLED_VIOLATIONS_FOUND. Μετά: ξανά ON.
+    4. curl στο /evaluate με Pod που έχει env DB_PASSWORD=<κάτι> και env από secretKeyRef → DENY, A.8.12 BLOCKED,
+       και η τιμή του κωδικού να ΜΗΝ υπάρχει στο report.
+
+Κάλυψη
+    καλύπτεται     → μέρος του 3.13 (Subset): πρόληψη αλλοίωσης του image και διαρροής secrets από τα manifests, ON/OFF,
+                     αποδεικτικά
+    μερικώς        → secrets ως απλό κείμενο: μόνο σε μεταβλητές με «ύποπτο» όνομα (ευρετικό· π.χ. args/command δεν ελέγχονται)
+    δεν καλύπτεται → secrets μέσα στα images (Trivy secret scanning, μαζί με τον A.8.8)· DLP για τα δεδομένα του χρήστη
+                     (π.χ. αντιγραφή αρχείων έξω από το workstation, έλεγχος δικτύου → A.8.20/A.8.22)· όριο μεγέθους των
+                     emptyDir (ephemeral storage)
+
+Πηγές
+    - CIS Kubernetes Benchmark v1.8, 5.4.1 (μέσω K3s CIS 1.8 Self-Assessment Guide: https://docs.k3s.io/security/self-assessment-1.8)
+    - NSA/CISA Kubernetes Hardening Guide (immutable container file systems)
+    - CIS Docker Benchmark (container root filesystem mounted as read only)
+    - Kubernetes docs, Secrets (Using Secrets as files from a Pod) και Volumes (emptyDir)
+    - CIS Controls v8 mapping to ISO/IEC 27001:2022 (info/CIS-27001-Mapping): A.8.12 → 3.13, 3.7, 11.3 (Subset)
