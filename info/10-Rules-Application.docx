@@ -660,3 +660,26 @@ workstations, τον Manager και το ίδιο το k3s (denial of service).
     - Kubernetes docs, Quantity (μονάδες m, Mi, Gi κ.λπ.)
     - NSA/CISA Kubernetes Hardening Guide (v1.2, 2022), resource policies
     - CIS Controls v8 mapping to ISO/IEC 27001:2022 (info/CIS-27001-Mapping): A.8.6 → 8.3 (Subset)
+
+
+Δοκιμή του A.8.6 στο VM (30/11/2026 13:34, 08-workflow Step 47): ΕΠΙΤΥΧΗΣ
+    Deploy: engine/ruleset 0.4.0, migration 006, A.8.6 ON στα profiles με τις τιμές στη στήλη «Τιμή».
+    Workstations από τον admin (αυτόματη έγκριση), profile Software Developer.
+    1. Όλοι ON, workstation-admin-5200 (report 3544d82c-bc42-4749-a7c6-923ace3fc28d):
+         cat /sys/fs/cgroup/memory.max → 1073741824 (1Gi)      cat /sys/fs/cgroup/cpu.max → 100000 100000 (1 CPU)
+         report: 14 έλεγχοι, 10 PASS, 4 REMEDIATED· A.8.6 REMEDIATED, A86-1 before null → after τιμές Developer, A86-2 PASS,
+         parameters.source "platform"· setting_changed_by null (ο κανόνας ήρθε από το migration, όπως στους άλλους).
+    2. python3 -c "b = bytearray(1536 * 1024 * 1024)" στο 5200 → χάθηκε η σύνδεση του browser.
+         kubectl describe: Last State Terminated, Reason OOMKilled, Exit Code 137, 11:26:50–11:27:23, Restart Count 1,
+         ξανά Running 11:27:24· Limits cpu 1 / memory 1Gi, Requests 250m / 512Mi. Refresh → το VS Code άνοιξε ξανά.
+         → ΕΥΡΗΜΑ: σκοτώνεται ΟΛΟ το container (όχι μόνο η διεργασία) και το kubelet το ξεκινά ξανά σε 1 δευτερόλεπτο
+           (restartPolicy Always, η προεπιλογή). Το VM και τα υπόλοιπα δεν επηρεάστηκαν. Κόστος για τον χρήστη: ό,τι
+           έτρεχε σταματά και το νέο container ξεκινά από το image (χωρίς μόνιμο δίσκο τα αρχεία δεν κρατιούνται·
+           δεν ελέγχθηκε στη δοκιμή).
+         (Διόρθωση της πρόβλεψης «Killed» της ενότητας 4: δεν τυπώθηκε Killed, γιατί τερματίστηκε και το terminal.)
+    3. A.8.6 OFF, workstation-admin-1641 (report 8826c4f0-3c4e-4ee1-99c5-d8573ac2fd26):
+         memory.max → max      cpu.max → max 100000 (χωρίς όριο)
+         report: A.8.6 DISABLED_VIOLATIONS_FOUND, A86-1 VIOLATION_NOT_ENFORCED, setting_changed_by το email του admin,
+         rules_disabled ["A.8.6"], parameters με τις τιμές που θα ίσχυαν.
+    4. Data Analyst: ΔΕΝ έγινε στο VM (απόφαση του χρήστη)· τις τιμές των άλλων profiles τις καλύπτει το integration test.
+    Κάλυψη: ο A.8.6 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν screenshots και LimitRange/ResourceQuota (για το τέλος).

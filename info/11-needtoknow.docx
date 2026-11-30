@@ -603,3 +603,16 @@ Fail-closed (τι σημαίνει και πού είναι):
         πρόγραμμα που ζητά περισσότερη μνήμη και τερματίζεται (Killed).
     - "Γιατί όχι CIS;"
       → Το CIS Kubernetes Benchmark δεν έχει τέτοιο έλεγχο. Χρησιμοποιούμε την τεκμηρίωση του Kubernetes και το NSA/CISA.
+
+
+4.11 Η δοκιμή στο VM (30/11/2026 13:34): ο A.8.6 ΟΛΟΚΛΗΡΩΘΗΚΕ
+    - ON (workstation-admin-5200): memory.max = 1073741824 (1Gi), cpu.max = "100000 100000" (1 CPU), report REMEDIATED.
+    - OFF (workstation-admin-1641): memory.max = max, cpu.max = "max 100000" → κανένα όριο. Report DISABLED_VIOLATIONS_FOUND.
+    - Το python ζήτησε 1.5 GiB → OOMKilled (exit 137). ΠΡΟΣΟΧΗ, να το εξηγήσω σωστά:
+        δεν σκοτώθηκε μόνο το python αλλά ΟΛΟ το container (μαζί το VS Code)· το Kubernetes το ξεκίνησε ξανά σε 1 δευτερόλεπτο
+        (Restart Count 1). Γι' αυτό ο browser έγραψε ότι δεν συνδέεται και μετά από refresh άνοιξε.
+    - Αν ρωτήσουν "και τι έγινε με τα αρχεία του χρήστη;" → ο νέος container ξεκινά από το image· χωρίς μόνιμο δίσκο
+      ό,τι δεν είχε σωθεί αλλού χάνεται. Είναι περιορισμός (9.5 του draft). Λύση: PersistentVolume ανά χρήστη (μελλοντικά).
+    - Αν ρωτήσουν "πώς ξέρεις ότι δεν επηρεάστηκε τίποτα άλλο;" → το kubectl δούλευε, το Pod ήταν ξανά Running, ο Manager
+      και το VM συνέχισαν κανονικά. Αυτός είναι ο σκοπός του κανόνα: το πρόβλημα μένει μέσα στο workstation.
+    - Το Data Analyst δεν δοκιμάστηκε στο VM· τις τιμές του τις ελέγχει το integration test (93/93).
