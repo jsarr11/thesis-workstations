@@ -80,13 +80,16 @@ const SCANNER_ROLE = 'compliance-engine-kube-bench';
 
 // Λογαριασμός του kube-bench με δικαίωμα ΜΟΝΟ ανάγνωσης (get/list) σε ό,τι εξετάζουν οι έλεγχοι 5.1.x: ρόλοι και
 // δεσμεύσεις RBAC, service accounts, pods, namespaces. Δεν μπορεί να αλλάξει τίποτα στο cluster.
+// CIS 5.1.5/5.1.6: κανένας λογαριασμός του namespace δεν δίνει αυτόματα token· ο default δεν χρησιμοποιείται, και το
+// kube-bench παίρνει το token του ρητά, με volume (kubeBenchJob).
 function scannerRbacManifest(namespace) {
   const labels = { 'app.kubernetes.io/managed-by': 'compliance-engine' };
   return {
     apiVersion: 'v1',
     kind: 'List',
     items: [
-      { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: SCANNER, namespace, labels } },
+      { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: 'default', namespace }, automountServiceAccountToken: false },
+      { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: SCANNER, namespace, labels }, automountServiceAccountToken: false },
       {
         apiVersion: 'rbac.authorization.k8s.io/v1',
         kind: 'ClusterRole',
@@ -123,6 +126,18 @@ function kubeBenchJob(name, namespace, image, benchmark) {
     'usr-bin': '/usr/bin',
     'etc-cni-netd': '/etc/cni/net.d',
     'opt-cni-bin': '/opt/cni/bin',
+    'var-lib-cni': '/var/lib/cni', // A.8.27: οι έλεγχοι 1.1.9 και 1.1.10 εξετάζουν τα αρχεία του /var/lib/cni/networks
+  };
+  // Το token του λογαριασμού kube-bench, ρητά και με περιορισμένη διάρκεια, στη θέση όπου το βρίσκει το kubectl.
+  const tokenVolume = {
+    name: 'kube-bench-token',
+    projected: {
+      sources: [
+        { serviceAccountToken: { path: 'token', expirationSeconds: 3600 } },
+        { configMap: { name: 'kube-root-ca.crt', items: [{ key: 'ca.crt', path: 'ca.crt' }] } },
+        { downwardAPI: { items: [{ path: 'namespace', fieldRef: { fieldPath: 'metadata.namespace' } }] } },
+      ],
+    },
   };
   const mountPath = (key, dir) => (key === 'usr-bin' ? '/usr/local/mount-from-host/bin' : dir);
   return {
@@ -138,14 +153,18 @@ function kubeBenchJob(name, namespace, image, benchmark) {
           hostPID: true,
           restartPolicy: 'Never',
           serviceAccountName: SCANNER,
+          automountServiceAccountToken: false,
           containers: [{
             name: 'kube-bench',
             image,
             imagePullPolicy: 'IfNotPresent',
             command: ['kube-bench', 'run', '--json', ...(benchmark ? ['--benchmark', benchmark] : [])],
-            volumeMounts: Object.entries(hostDirs).map(([key, dir]) => ({ name: key, mountPath: mountPath(key, dir), readOnly: true })),
+            volumeMounts: [
+              ...Object.entries(hostDirs).map(([key, dir]) => ({ name: key, mountPath: mountPath(key, dir), readOnly: true })),
+              { name: tokenVolume.name, mountPath: '/var/run/secrets/kubernetes.io/serviceaccount', readOnly: true },
+            ],
           }],
-          volumes: Object.entries(hostDirs).map(([key, dir]) => ({ name: key, hostPath: { path: dir } })),
+          volumes: [...Object.entries(hostDirs).map(([key, dir]) => ({ name: key, hostPath: { path: dir } })), tokenVolume],
         },
       },
     },
