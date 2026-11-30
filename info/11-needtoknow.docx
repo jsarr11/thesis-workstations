@@ -495,3 +495,20 @@ Fail-closed (τι σημαίνει και πού είναι):
 
 3.11 Συμπλήρωση (30/11/2026 12:25)
     - Integration test: 62 έλεγχοι PASS (προστέθηκε το λάθος API key → FAILED, τίποτα στο Kubernetes). Η 3.8 γράφει 57.
+
+
+3.12 Η δοκιμή στο VM (30/11/2026 12:59): ο A.8.2 ΟΛΟΚΛΗΡΩΘΗΚΕ
+    - ON (workstation-admin-7640): CapBnd = 0, Pod με drop ["ALL"], report REMEDIATED (5449ed01…).
+    - OFF (workstation-admin-7050): CapBnd = 00000000a80425fb (τα προεπιλεγμένα του containerd), Pod χωρίς capabilities,
+      report DISABLED_VIOLATIONS_FOUND με το email και την ώρα του admin (4df25abe…).
+      → Ο χρήστης είναι ίδιος (1000). Η διαφορά είναι το "ταβάνι": με ON είναι μηδέν.
+    - A.8.2 ON + A.8.9 OFF (workstation-admin-5340): sudo whoami → "unable to change to root gid: Operation not permitted".
+      Γιατί: το sudo ξεκινά ως root (setuid bit, αφού ο A.8.9 είναι κλειστός), αλλά για να αλλάξει group και user χρειάζεται
+      τα capabilities SETGID και SETUID, που δεν υπάρχουν. Άρα σταματά.
+      → Απάντηση στην 3.6: δεν χρειάστηκε να πω "περιμένουμε"· ο A.8.2 μόνος του σταματά το sudo. Στον A.8.28 (7076)
+        η ίδια εντολή έδινε root. Οι κανόνες καλύπτουν ο ένας τον άλλον.
+    - PSA baseline: απορρίφθηκαν Pod με SYS_ADMIN ("non-default capabilities") και Pod με privileged ("privileged").
+    - Αν ρωτήσουν "πώς ξέρεις ότι δούλεψε;": το CapBnd μέσα στο workstation, το jsonpath του Pod, το report με before/after,
+      το μήνυμα του sudo και η απόρριψη από το cluster.
+    - Αν ρωτήσουν "γιατί τα workstations τα ζήτησε ο admin;": τα αιτήματα του admin εγκρίνονται αυτόματα· ο έλεγχος
+      και το manifest είναι ίδια για κάθε χρήστη (ο κανόνας ανήκει στο profile, όχι στον χρήστη).

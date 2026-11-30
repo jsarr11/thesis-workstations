@@ -503,3 +503,34 @@ Pod Security Admission: το enforce μένει baseline (απόφαση σε ξ
 
 Συμπλήρωση A.8.2 (30/11/2026 12:25): στο integration test προστέθηκε και ο έλεγχος με λάθος API key (fail-closed, HTTP 401 στο Audit Trail).
     Σύνολο: 62 έλεγχοι, όλοι PASS (όχι 57 όπως γράφει παραπάνω). Δεν προσομοιώνει το kube-bench, όπως το παλιό harness.
+
+
+Δοκιμή του A.8.2 στο VM (30/11/2026 12:59, 08-workflow Step 45): ΕΠΙΤΥΧΗΣ
+    Deploy: push του χρήστη, Action πράσινο. curl localhost:5100/health →
+      {"status":"UP","engine":"0.3.0","ruleset":"0.3.0","rules":["A.8.9","A.8.28","A.8.2"]}
+      pm2 logs manager → [MIGRATE] Applied 005_a82_privileged_access.sql· Policy Checklist → A.8.2 στα 3 profiles (ON).
+    Τα workstations ζητήθηκαν από τον admin (αυτόματη έγκριση), profile Software Developer.
+    1. Και οι τρεις κανόνες ON, workstation-admin-7640 (report 5449ed01-7457-4f37-94bc-cb7769ba78c6):
+         grep Cap /proc/self/status → CapInh/CapPrm/CapEff/CapBnd/CapAmb όλα 0000000000000000
+         jsonpath → {"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}
+         report: engine/ruleset 0.3.0, 12 έλεγχοι, 9 PASS, 3 REMEDIATED (5.2.6, 5.2.7a, 5.2.10), unknown_rules: []
+         A.8.2 REMEDIATED: CIS-5.2.10 before null → after ["ALL"], 5.2.2/5.2.8/5.2.9 PASS
+         setting_changed_by: null (ο κανόνας ήρθε από το migration, όπως έγινε και με τον A.8.28)
+    2. A.8.2 OFF (A.8.9, A.8.28 ON), workstation-admin-7050 (report 4df25abe-4cd7-46bf-a329-e670d095534e):
+         CapBnd 00000000a80425fb (το προεπιλεγμένο σύνολο του containerd), τα άλλα 0 (χρήστης 1000)
+         jsonpath → {"allowPrivilegeEscalation":false}
+         report: A.8.2 DISABLED_VIOLATIONS_FOUND, CIS-5.2.10 VIOLATION_NOT_ENFORCED, setting_changed_by το email του admin,
+         setting_changed_at 10:50:23Z (7 δευτερόλεπτα πριν το αίτημα), rules_disabled ["A.8.2"]
+    3. A.8.2 ON, A.8.9 OFF, workstation-admin-5340:
+         id → uid=1000(openvscode-server)
+         sudo whoami → "sudo: unable to change to root gid: Operation not permitted"
+                       "sudo: error initializing audit plugin sudoers_audit"
+         jsonpath → {"capabilities":{"drop":["ALL"]}}
+         → ΣΗΜΑΝΤΙΚΟ ΕΥΡΗΜΑ: χωρίς SETGID/SETUID το sudo δεν μπορεί να αλλάξει χρήστη, άρα ο A.8.2 μόνος του σταματά το sudo.
+           Στη δοκιμή του A.8.28 (7076, χωρίς A.8.2) η ίδια εντολή έδινε root. A.8.9 ή A.8.2: αρκεί ο ένας από τους δύο.
+    4. PSA baseline (παράκαμψη της πλατφόρμας με kubectl run):
+         SYS_ADMIN → Forbidden: violates PodSecurity "baseline:latest": non-default capabilities
+                     (container "cap-test" must not include "SYS_ADMIN" in securityContext.capabilities.add)
+         privileged → Forbidden: violates PodSecurity "baseline:latest": privileged
+                     (container "priv-test" must not set securityContext.privileged=true)
+    Κάλυψη: ο A.8.2 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots (09-to-do, S26–S30).
