@@ -1,12 +1,12 @@
 {
   "report_type": "compliance-evaluation",
   "schema_version": 1,
-  "report_id": "4b3cb275-a7de-43ba-accf-8efe05148c63",
+  "report_id": "a328b582-a451-4c57-b789-e1e9cf89f4e7",
   "generated_at": "2026-10-15T15:41:55.060Z",
   "engine": {
     "name": "compliance-engine",
-    "version": "0.4.0",
-    "ruleset_version": "0.4.0"
+    "version": "0.5.0",
+    "ruleset_version": "0.5.0"
   },
   "subject": {
     "kind": "Pod",
@@ -32,12 +32,13 @@
       "A.8.9",
       "A.8.28",
       "A.8.2",
-      "A.8.6"
+      "A.8.6",
+      "A.8.31"
     ],
     "rules_disabled": [],
-    "checks_total": 14,
+    "checks_total": 16,
     "passed": 10,
-    "remediated": 4,
+    "remediated": 6,
     "blocked": 0,
     "violations_not_enforced": 0
   },
@@ -257,12 +258,51 @@
           "status": "PASS"
         }
       ]
+    },
+    {
+      "rule": "A.8.31",
+      "title": "Separation of development, test and production environments",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.31",
+        "name": "Separation of development, test and production environments"
+      },
+      "source": "CIS Kubernetes Benchmark v1.8, §5.7.1 and §5.7.4 (namespaces as administrative boundaries; the default namespace should not be used)",
+      "enabled": true,
+      "setting_changed_by": "admin@example.com",
+      "setting_changed_at": "2026-10-15T09:10:00.000Z",
+      "parameters": {
+        "source": "platform",
+        "namespace": "workstations",
+        "environment": "development"
+      },
+      "outcome": "REMEDIATED",
+      "checks": [
+        {
+          "check": "A831-1",
+          "title": "Workloads must run in their dedicated namespace, never in default or a system namespace",
+          "target": "metadata.namespace",
+          "before": null,
+          "expected": "workstations",
+          "after": "workstations",
+          "status": "REMEDIATED"
+        },
+        {
+          "check": "A831-2",
+          "title": "Pods must carry the label \"environment\" of their environment",
+          "target": "metadata.labels.environment",
+          "before": null,
+          "expected": "development",
+          "after": "development",
+          "status": "REMEDIATED"
+        }
+      ]
     }
   ],
   "unknown_rules": [],
   "manifest": {
     "sha256_before": "8f11399def6089d6858db2995dd63b85d7bce9e16ec1bd40566dd8d5786b8a99",
-    "sha256_after": "a858bce798a64b5af548d3dd6efd37775241216ce80da1b0a3ce9cd450403ebc",
+    "sha256_after": "451dfde840aec39951d45efc9d8d75b1deddfe43859e46eb41d6b28159171985",
     "changed": true
   },
   "cluster_review": {
@@ -462,6 +502,29 @@
           "id": "A86-2",
           "title": "Requests must be valid quantities and must not exceed limits",
           "remediation": "block"
+        }
+      ]
+    },
+    {
+      "id": "A.8.31",
+      "title": "Separation of development, test and production environments",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.31",
+        "name": "Separation of development, test and production environments"
+      },
+      "source": "CIS Kubernetes Benchmark v1.8, §5.7.1 and §5.7.4 (namespaces as administrative boundaries; the default namespace should not be used)",
+      "description": "Development, testing and production environments shall be separated and secured.",
+      "checks": [
+        {
+          "id": "A831-1",
+          "title": "Workloads must run in their dedicated namespace, never in default or a system namespace",
+          "remediation": "auto"
+        },
+        {
+          "id": "A831-2",
+          "title": "Pods must carry the label \"environment\" of their environment",
+          "remediation": "auto"
         }
       ]
     }

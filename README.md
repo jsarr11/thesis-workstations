@@ -241,6 +241,7 @@ Configuration (`manager/.env`): `SESSION_TTL_HOURS` (default `10`), `REPORT_TIME
   - [x] Rule A.8.28 Secure coding (CIS Kubernetes 5.2.7: `runAsNonRoot: true`, explicit root is blocked), switchable per profile
   - [x] Rule A.8.2 Privileged access rights (CIS Kubernetes 5.2.2, 5.2.8–5.2.10: `capabilities.drop: ["ALL"]`, privileged containers and added capabilities are blocked), switchable per profile
   - [x] Rule A.8.6 Capacity management (CPU and memory requests and limits per profile, shown in the Policy Checklist; requests above limits are blocked), switchable per profile
+  - [x] Rule A.8.31 Separation of environments (CIS Kubernetes 5.7.1, 5.7.4: dedicated namespace, never `default`, and an `environment` label on every Pod), switchable per profile
   - [x] A.8.9 second line of defence and review: dedicated `workstations` namespace with Pod Security Admission (`enforce: baseline`), daily / on-deploy / on-demand cluster review with kube-bench (`cluster-logs`, also embedded in every workspace-logs)
   - [ ] Stage 1: image scanning with Trivy (0 Critical / 0 High gate)
   - [ ] Stage 2: remaining manifest rules (read-only root FS, NetworkPolicies)

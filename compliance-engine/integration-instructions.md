@@ -2,7 +2,7 @@
 
 > Τι πρέπει να κάνει μια πλατφόρμα για να χρησιμοποιήσει το Compliance Engine.
 
-**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.4.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
+**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.5.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
 
 ---
 
@@ -49,7 +49,8 @@ curl http://127.0.0.1:5100/health
     { "id": "A.8.9", "enabled": true, "changed_by": "admin@example.com", "changed_at": "2026-10-15T09:10:00Z" },
     { "id": "A.8.28", "enabled": true },
     { "id": "A.8.2", "enabled": true },
-    { "id": "A.8.6", "enabled": true, "params": "requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi" }
+    { "id": "A.8.6", "enabled": true, "params": "requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi" },
+    { "id": "A.8.31", "enabled": true, "params": "namespace=workstations, environment=development" }
   ],
   "context": { "platform": "my-platform", "owner": "dev@example.com", "approved_by": "admin@example.com" }
 }
@@ -67,8 +68,8 @@ curl http://127.0.0.1:5100/health
   "report_sha256": "9f2c…",
   "decision": "ALLOW",
   "compliant": true,
-  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2", "A.8.6"], "rules_disabled": [], "checks_total": 14, "passed": 10, "remediated": 4, "blocked": 0, "violations_not_enforced": 0 },
-  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.6", "enabled": true, "outcome": "REMEDIATED" } ],
+  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2", "A.8.6", "A.8.31"], "rules_disabled": [], "checks_total": 16, "passed": 10, "remediated": 6, "blocked": 0, "violations_not_enforced": 0 },
+  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.6", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.31", "enabled": true, "outcome": "REMEDIATED" } ],
   "unknown_rules": [],
   "manifest": { "...": "το διορθωμένο manifest, έτοιμο για deploy" }
 }
@@ -128,7 +129,7 @@ POST /cluster/scan
 | Διακόπτες ON/OFF των κανόνων και ποιος τους άλλαξε | Μέχρι να υπάρξει το UI του εργαλείου, στέλνονται σε κάθε `/evaluate` | όλοι |
 | Namespace των workloads με labels του Pod Security Admission (`enforce: baseline` ή `restricted`) | Το εργαλείο ελέγχει τα labels, δεν φτιάχνει τα namespaces της πλατφόρμας | A.8.9 (CIS 5.2.1) |
 | Κλήση του `POST /cluster/scan` τουλάχιστον μία φορά την ημέρα | Το εργαλείο δεν έχει δικό του χρονοπρογραμματισμό | A.8.9 (επανεξέταση) |
-| Τα workloads να μην τρέχουν στο `default` namespace | Το webhook μπορεί μόνο να απορρίψει, όχι να αλλάξει namespace | A.8.31 |
+| Ένα namespace ανά περιβάλλον (όχι `default`), δηλωμένο ως `namespace` στις παραμέτρους του A.8.31 και ίδιο με αυτό στο οποίο κάνει deploy η πλατφόρμα | Ο A.8.31 βάζει το namespace στο manifest· αν διαφέρει από το namespace του αιτήματος, το Kubernetes απορρίπτει το αντικείμενο | A.8.31 |
 | Ο ServiceAccount της πλατφόρμας να δηλωθεί στο εργαλείο ως εγκεκριμένος | Αλλιώς ο κανόνας GitOps θα μπλοκάρει την ίδια την πλατφόρμα | A.8.32 |
 | Hardening των images στο build (non-root, χωρίς sudo, pinned εκδόσεις) | Το εργαλείο ελέγχει τα images, δεν τα ξαναχτίζει | A.8.28, A.8.2 |
 | Τα images να δηλώνουν **αριθμητικό** χρήστη (`USER 1000`, όχι `USER coder`) | Ο A.8.28 βάζει `runAsNonRoot: true` και δεν ορίζει UID· με όνομα χρήστη το kubelet δεν ξεκινά το container | A.8.28 |
@@ -145,7 +146,7 @@ POST /cluster/scan
 
 ## 6. Παράδειγμα: η πλατφόρμα της διπλωματικής (`manager/`)
 
-Υλοποιημένες αλλαγές (v0.1.0 – v0.4.0):
+Υλοποιημένες αλλαγές (v0.1.0 – v0.5.0):
 
 - [x] `manager/.env`: `COMPLIANCE_ENGINE_URL` και `COMPLIANCE_ENGINE_API_KEY` (τα συμπληρώνει αυτόματα το `deploy.sh`, που δημιουργεί και το `compliance-engine/.env` με τυχαίο key την πρώτη φορά).
 - [x] `manager/compliance.js`: client του εργαλείου (timeout, fail-closed, έλεγχος SHA-256 στη λήψη report).
@@ -154,11 +155,12 @@ POST /cluster/scan
 - [x] Migration `database/migrations/004_a828_secure_coding.sql` (v0.2.0): ο κανόνας A.8.28 στο Policy Checklist ανά profile (προεπιλογή ON). Καμία αλλαγή στον κώδικα του `manager/`· τα images ήδη τελειώνουν σε `USER 1000`.
 - [x] Migration `database/migrations/005_a82_privileged_access.sql` (v0.3.0): ο κανόνας A.8.2 στο Policy Checklist ανά profile (προεπιλογή ON). Καμία αλλαγή στον κώδικα του `manager/`· το OpenVSCode Server ακούει στη θύρα 3000 και δεν χρειάζεται capabilities.
 - [x] Migration `database/migrations/006_a86_capacity_management.sql` (v0.4.0): ο κανόνας A.8.6 στο Policy Checklist ανά profile (προεπιλογή ON), με τα όρια κάθε profile στη στήλη τιμής (`custom_value`): Developer 250m/512Mi – 1/1Gi, Data Analyst 500m/1Gi – 2/4Gi, DevOps 250m/512Mi – 1/2Gi. Στο `manager/workstations.js` το `custom_value` στέλνεται ως `params` του κανόνα (καμία λογική ελέγχου στην πλατφόρμα).
+- [x] Migration `database/migrations/007_a831_environment_separation.sql` (v0.5.0): ο κανόνας A.8.31 στο Policy Checklist ανά profile (προεπιλογή ON), με τιμή `namespace=workstations, environment=development`, ίδια με το `K8S_NAMESPACE` του Manager. Καμία αλλαγή στον κώδικα του `manager/`.
 - [x] Audit της πλατφόρμας: μία εγγραφή `COMPLIANCE` ανά κανόνα, `COMPLIANCE-GATE` σε απόρριψη, `COMPLIANCE-ENGINE` όταν το εργαλείο δεν απαντά, `REPORT-DOWNLOAD` σε κάθε λήψη.
 - [x] UI: κουμπί «📄 workspace-logs» μόνο για τον admin, στην καρτέλα Workstations και στο Audit Trail (γραμμή `DEPLOY` ή `COMPLIANCE-GATE`), ώστε το report να κατεβαίνει και μετά τον τερματισμό → `GET /api/workstations/:id/compliance-report`. Ο developer δεν βλέπει το report.
 - [x] Policy Checklist με ένα υπο-tab ανά profile.
 - [x] Namespace `workstations` με Pod Security Admission (`deploy/k8s/workstations-namespace.yaml`, `enforce: baseline`, `warn`/`audit: restricted`), το εφαρμόζει το `deploy.sh`, που μεταφέρει και τα workstations από το `default`.
 - [x] Επανεξέταση του cluster (`manager/cluster-scans.js`, migration `003_cluster_scans.sql`): σε κάθε εκκίνηση του Manager, κάθε 24 ώρες (`CLUSTER_SCAN_INTERVAL_HOURS`) και με το κουμπί «▶ Έλεγχος cluster (CIS) τώρα» στο Policy Checklist. Κάθε scan γράφει γραμμή `CLUSTER / CIS-SCAN` στο Audit Trail με κουμπί «📄 cluster-logs».
 - [ ] Αφαίρεση της καρτέλας «Policies» από το `/admin`, όταν υπάρξει το UI του εργαλείου.
-- [ ] Έλεγχος από τον κανόνα A.8.31 ότι κανένα workload δεν τρέχει στο `default` (το namespace υπάρχει ήδη).
+- [x] Έλεγχος από τον κανόνα A.8.31 ότι κανένα workload δεν τρέχει στο `default` (v0.5.0).
 - [ ] Δήλωση του ServiceAccount του Manager ως εγκεκριμένου (A.8.32).

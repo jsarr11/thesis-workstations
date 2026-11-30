@@ -19,6 +19,16 @@ function getPodSpec(manifest) {
   return spec;
 }
 
+// Το metadata των Pods που θα δημιουργηθούν (labels κ.λπ.) και η διαδρομή του: του ίδιου του Pod ή του Pod template.
+// Επιστρέφει και το αντικείμενο που το περιέχει, ώστε μια διόρθωση να το δημιουργήσει αν λείπει.
+function getPodMetadata(manifest) {
+  let holder = manifest;
+  let path = 'metadata';
+  if (POD_TEMPLATE_KINDS.includes(manifest.kind)) { holder = manifest.spec.template; path = 'spec.template.metadata'; }
+  else if (manifest.kind === 'CronJob') { holder = manifest.spec.jobTemplate.spec.template; path = 'spec.jobTemplate.spec.template.metadata'; }
+  return { holder, metadata: holder.metadata || {}, path };
+}
+
 // Όλα τα containers (κανονικά και init) με τη διαδρομή τους, για αναφορά στο report.
 function allContainers(spec) {
   const list = [];
@@ -28,4 +38,4 @@ function allContainers(spec) {
   return list;
 }
 
-module.exports = { getPodSpec, allContainers, UnsupportedManifestError };
+module.exports = { getPodSpec, getPodMetadata, allContainers, UnsupportedManifestError };

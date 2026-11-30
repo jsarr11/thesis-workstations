@@ -1,11 +1,12 @@
 // Κατάλογος κανόνων. Κάθε κανόνας είναι ανεξάρτητο module· νέος κανόνας = νέο αρχείο + μία γραμμή εδώ.
-const RULESET_VERSION = '0.4.0';
+const RULESET_VERSION = '0.5.0';
 
 const RULES = [
   require('./a-8-9-configuration-management'),
   require('./a-8-28-secure-coding'),
   require('./a-8-2-privileged-access'),
   require('./a-8-6-capacity-management'),
+  require('./a-8-31-environment-separation'),
 ];
 
 // Περιγραφή χωρίς κώδικα, για το GET /rules και το report.

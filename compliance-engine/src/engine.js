@@ -56,7 +56,7 @@ function evaluate({ manifest, rules: selections = [], context = {}, clusterRevie
     const parameters = rule.params ? rule.params(selection.params) : undefined;
     const checks = [];
     for (const check of rule.checks) {
-      for (const finding of check.evaluate(spec, parameters)) {
+      for (const finding of check.evaluate(spec, parameters, working)) {
         const entry = {
           check: check.id,
           title: check.title,
