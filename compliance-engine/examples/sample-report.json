@@ -1,11 +1,11 @@
 {
   "report_type": "compliance-evaluation",
   "schema_version": 1,
-  "report_id": "416cab44-cd30-4196-9e72-503fff56feb6",
+  "report_id": "0e946a84-13ca-434b-a941-0f75d4c32a85",
   "generated_at": "2026-10-15T15:41:55.060Z",
   "engine": {
     "name": "compliance-engine",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "ruleset_version": "0.6.0"
   },
   "subject": {

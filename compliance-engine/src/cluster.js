@@ -1,8 +1,12 @@
 // Επανεξέταση (review) του cluster για τον A.8.9: CIS scan με kube-bench και έλεγχος των labels του
 // Pod Security Admission στα namespaces των workloads. Χρησιμοποιεί το kubectl (χωρίς εξωτερικές βιβλιοθήκες).
+// A.8.27: η μέτρηση πρέπει να είναι σωστή. Το kube-bench τρέχει με δικό του λογαριασμό μόνο ανάγνωσης (αλλιώς οι
+// έλεγχοι RBAC 5.1.x αποτυγχάνουν με Forbidden), και ό,τι δεν μπόρεσε να διαβάσει από το log του k3s το ξαναμετρά ο
+// engine στον κόμβο (node-check.js).
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { RULESET_VERSION } = require('./rules');
+const nodeCheck = require('./node-check');
 const { version: ENGINE_VERSION } = require('../package.json');
 
 const PSA_PREFIX = 'pod-security.kubernetes.io/';
@@ -71,6 +75,38 @@ function scanNamespaceManifest(name) {
   };
 }
 
+const SCANNER = 'kube-bench';
+const SCANNER_ROLE = 'compliance-engine-kube-bench';
+
+// Λογαριασμός του kube-bench με δικαίωμα ΜΟΝΟ ανάγνωσης (get/list) σε ό,τι εξετάζουν οι έλεγχοι 5.1.x: ρόλοι και
+// δεσμεύσεις RBAC, service accounts, pods, namespaces. Δεν μπορεί να αλλάξει τίποτα στο cluster.
+function scannerRbacManifest(namespace) {
+  const labels = { 'app.kubernetes.io/managed-by': 'compliance-engine' };
+  return {
+    apiVersion: 'v1',
+    kind: 'List',
+    items: [
+      { apiVersion: 'v1', kind: 'ServiceAccount', metadata: { name: SCANNER, namespace, labels } },
+      {
+        apiVersion: 'rbac.authorization.k8s.io/v1',
+        kind: 'ClusterRole',
+        metadata: { name: SCANNER_ROLE, labels },
+        rules: [
+          { apiGroups: ['rbac.authorization.k8s.io'], resources: ['roles', 'rolebindings', 'clusterroles', 'clusterrolebindings'], verbs: ['get', 'list'] },
+          { apiGroups: [''], resources: ['serviceaccounts', 'pods', 'namespaces'], verbs: ['get', 'list'] },
+        ],
+      },
+      {
+        apiVersion: 'rbac.authorization.k8s.io/v1',
+        kind: 'ClusterRoleBinding',
+        metadata: { name: SCANNER_ROLE, labels },
+        roleRef: { apiGroup: 'rbac.authorization.k8s.io', kind: 'ClusterRole', name: SCANNER_ROLE },
+        subjects: [{ kind: 'ServiceAccount', name: SCANNER, namespace }],
+      },
+    ],
+  };
+}
+
 // Job του kube-bench (βάσει του job.yaml του kube-bench, με τους φακέλους του k3s).
 function kubeBenchJob(name, namespace, image, benchmark) {
   const hostDirs = {
@@ -101,6 +137,7 @@ function kubeBenchJob(name, namespace, image, benchmark) {
         spec: {
           hostPID: true,
           restartPolicy: 'Never',
+          serviceAccountName: SCANNER,
           containers: [{
             name: 'kube-bench',
             image,
@@ -115,7 +152,7 @@ function kubeBenchJob(name, namespace, image, benchmark) {
   };
 }
 
-function createCluster(config, { exec = execFile } = {}) {
+function createCluster(config, { exec = execFile, readNodeArgs = nodeCheck.readNodeArgs } = {}) {
   const [command, ...baseArgs] = config.kubectl.split(' ').filter(Boolean);
 
   function kubectl(args, { input, timeoutMs = 60000 } = {}) {
@@ -146,6 +183,7 @@ function createCluster(config, { exec = execFile } = {}) {
     const ns = config.scanNamespace;
     const jobName = `kube-bench-${crypto.randomBytes(4).toString('hex')}`;
     await kubectl(['apply', '-f', '-'], { input: JSON.stringify(scanNamespaceManifest(ns)) });
+    await kubectl(['apply', '-f', '-'], { input: JSON.stringify(scannerRbacManifest(ns)) });
     await kubectl(['apply', '-f', '-'], { input: JSON.stringify(kubeBenchJob(jobName, ns, config.kubeBenchImage, config.kubeBenchBenchmark)) });
     try {
       const deadline = Date.now() + config.scanTimeoutSeconds * 1000;
@@ -160,10 +198,33 @@ function createCluster(config, { exec = execFile } = {}) {
         if (Date.now() > deadline) throw new Error(`kube-bench did not finish within ${config.scanTimeoutSeconds}s (image pull or scheduling problem?)`);
         await sleep(POLL_INTERVAL_MS);
       }
-      return parseKubeBench(await kubectl(['logs', `job/${jobName}`, '-n', ns]));
+      return withNodeCheck(parseKubeBench(await kubectl(['logs', `job/${jobName}`, '-n', ns])));
     } finally {
       await kubectl(['delete', 'job', jobName, '-n', ns, '--ignore-not-found', '--wait=false']).catch(() => {});
     }
+  }
+
+  // Επαναμέτρηση στον κόμβο των ελέγχων που το kube-bench δεν μπόρεσε να τρέξει (journalctl). Αν ο engine δεν τρέχει
+  // στον κόμβο ή το log δεν διαβάζεται, τα αποτελέσματα μένουν όπως τα έγραψε το kube-bench και καταγράφεται το γιατί.
+  async function withNodeCheck(kb) {
+    const candidates = kb.results.filter((r) => nodeCheck.CHECKS[r.id] && (r.status === 'FAIL' || r.status === 'WARN')).length;
+    const check = {
+      method: nodeCheck.METHOD,
+      enabled: config.nodeCheck !== false,
+      journalctl_failed_in_kube_bench: kb.results.filter(nodeCheck.isJournalFailure).length,
+      candidates,
+      rechecked: [],
+    };
+    let { results } = kb;
+    if (check.enabled && candidates > 0) {
+      const { components, error } = await readNodeArgs({ command: config.journalctl || 'journalctl' });
+      if (error) check.error = error;
+      check.components_found = Object.keys(components);
+      ({ results, rechecked: check.rechecked } = nodeCheck.recheck(results, components));
+    } else {
+      ({ results } = nodeCheck.recheck(results, {})); // μόνο συντόμευση των μηνυμάτων
+    }
+    return { ...kb, totals: nodeCheck.totals(results), kube_bench_totals: kb.totals, results, nodeCheck: check };
   }
 
   // Πλήρες review: kube-bench + Pod Security Admission. Επιστρέφει πάντα report (και σε αποτυχία, ως αποδεικτικό).
@@ -208,11 +269,19 @@ function createCluster(config, { exec = execFile } = {}) {
         psa_compliant: psa.every((p) => p.compliant),
       },
       pod_security_admission: psa,
-      kube_bench: kubeBench ? { image: config.kubeBenchImage, benchmark: kubeBench.benchmark, results: kubeBench.results } : { image: config.kubeBenchImage },
+      kube_bench: kubeBench
+        ? {
+          image: config.kubeBenchImage,
+          benchmark: kubeBench.benchmark,
+          totals_reported_by_kube_bench: kubeBench.kube_bench_totals,
+          node_check: kubeBench.nodeCheck,
+          results: kubeBench.results,
+        }
+        : { image: config.kubeBenchImage },
     };
   }
 
   return { scan };
 }
 
-module.exports = { createCluster, parseKubeBench, psaStatus, kubeBenchJob };
+module.exports = { createCluster, parseKubeBench, psaStatus, kubeBenchJob, scannerRbacManifest };

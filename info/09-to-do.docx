@@ -447,3 +447,12 @@ Admin dashboard
 ☐ Ξανά ON ο A.8.12 στο Software Developer (αν δεν έγινε)
 ☐ Screenshots A.8.12: Policy Checklist με την τιμή· terminal του workstation (Read-only file system, /proc/mounts)· curl
   στο engine → DENY και grep 0
+
+
+Ενημέρωση 30/11/2026 16:52: A.8.27 (08-workflow, Step 52)
+☑ Κώδικας: ServiceAccount μόνο ανάγνωσης για το kube-bench, επαναμέτρηση στον κόμβο (node-check.js), engine 0.7.0
+☑ Tests 89/89, integration 139/139, δοκιμή στα πραγματικά αποτελέσματα της 30/11 (21 ψεύτικα FAIL αναγνωρίζονται)
+☑ Docs engine, 10 (ενότητα 7), 11 (ενότητα 7), 001-Draft (5.4, 5.7, 7.8.11, 7.12, 8.4, Table 8.5, 8.8, 9.5, App. II)
+☐ Push και δοκιμή στο VM (10 §7 «Δοκιμή στο VM»)
+☐ Για κάθε αληθινό FAIL που μένει (1.1.9, 1.1.10, 1.1.20, 5.1.x): διόρθωση ή αιτιολόγηση
+☐ Συμπλήρωση των [TODO] του A.8.27 στο draft· screenshots
