@@ -40,7 +40,13 @@ const CHECKS = {
   '1.2.22': { component: 'kube-apiserver', flag: 'service-account-key-file', ...isSet() },
   '1.2.24': { component: 'kube-apiserver', flag: ['tls-cert-file', 'tls-private-key-file'], ...bothSet() },
   '1.2.25': { component: 'kube-apiserver', flag: 'client-ca-file', ...isSet() },
-  '1.2.26': { component: 'kube-apiserver', flag: 'etcd-cafile', ...isSet() },
+  '1.2.26': {
+    component: 'kube-apiserver',
+    flag: 'etcd-cafile',
+    ...isSet(),
+    // Χωρίς etcd (k3s με SQLite μέσω kine, σε τοπικό unix socket) δεν υπάρχει etcd για να έχει CA: δεν ισχύει.
+    notApplicable: (flags) => ((flags['etcd-servers'] || '').startsWith('unix://') ? `--etcd-servers=${flags['etcd-servers']}` : null),
+  },
   '1.2.29': {
     component: 'kube-apiserver',
     flag: 'tls-cipher-suites',
@@ -117,6 +123,19 @@ function recheck(results, components) {
     const flags = check && components[check.component];
     if (!flags || r.status === 'PASS' || r.status === 'INFO') {
       return r.reason && r.reason.length > REASON_MAX ? { ...r, reason: `${r.reason.slice(0, REASON_MAX)}… (shortened)` } : r;
+    }
+    const na = check.notApplicable && check.notApplicable(flags);
+    if (na) {
+      rechecked.push(r.id);
+      const { reason, remediation, ...rest } = r;
+      return {
+        ...rest,
+        status: 'INFO',
+        kube_bench_status: r.status,
+        checked_by: 'compliance-engine on the node',
+        observed: na,
+        expected: 'not applicable: no etcd (the k3s datastore is reached over a local socket)',
+      };
     }
     const names = [].concat(check.flag);
     const values = names.map((n) => flags[n]);

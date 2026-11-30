@@ -2,7 +2,7 @@
 
 > Τι πρέπει να κάνει μια πλατφόρμα για να χρησιμοποιήσει το Compliance Engine.
 
-**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.7.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
+**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.7.1). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
 
 ---
 
@@ -116,7 +116,7 @@ POST /cluster/scan
 - Το τελευταίο scan μπαίνει αυτούσιο σε κάθε επόμενο report αξιολόγησης (`cluster_review`).
 - **A.8.27 (v0.7.0):** τα `summary` είναι τα σύνολα **μετά** την επαναμέτρηση στον κόμβο· τα σύνολα του kube-bench είναι στο `kube_bench.totals_reported_by_kube_bench`, και η επαναμέτρηση στο `kube_bench.node_check` (μέθοδος, ποιοι έλεγχοι ξαναμετρήθηκαν, σφάλμα αν το log δεν διαβάστηκε). Κάθε έλεγχος που ξαναμετρήθηκε έχει `checked_by`, `observed`, `expected` και `kube_bench_status`.
 
-**Τι χρειάζεται το εργαλείο:** `kubectl` και kubeconfig (`KUBECONFIG`, προεπιλογή `~/.kube/config`) με δικαίωμα να δημιουργεί namespace, Jobs, ServiceAccount, ClusterRole και ClusterRoleBinding (για τον λογαριασμό μόνο ανάγνωσης του kube-bench) και να διαβάζει namespaces, και πρόσβαση στο Docker Hub για το image του kube-bench. Για την επαναμέτρηση (A.8.27) το εργαλείο πρέπει να τρέχει **στον κόμβο του k3s** με χρήστη που διαβάζει το `journalctl -u k3s` (π.χ. μέλος της ομάδας `adm` ή `systemd-journal`)· αλλιώς τα αποτελέσματα μένουν όπως τα έγραψε το kube-bench και το σφάλμα καταγράφεται (`CLUSTER_NODE_CHECK=false` για απενεργοποίηση).
+**Τι χρειάζεται το εργαλείο:** `kubectl` και kubeconfig (`KUBECONFIG`, προεπιλογή `~/.kube/config`) με δικαίωμα να δημιουργεί namespace, Jobs, ServiceAccount, ClusterRole και ClusterRoleBinding, να αλλάζει τους λογαριασμούς `default` (`node src/harden.js`, CIS 5.1.5) (για τον λογαριασμό μόνο ανάγνωσης του kube-bench) και να διαβάζει namespaces, και πρόσβαση στο Docker Hub για το image του kube-bench. Για την επαναμέτρηση (A.8.27) το εργαλείο πρέπει να τρέχει **στον κόμβο του k3s** με χρήστη που διαβάζει το `journalctl -u k3s` (π.χ. μέλος της ομάδας `adm` ή `systemd-journal`)· αλλιώς τα αποτελέσματα μένουν όπως τα έγραψε το kube-bench και το σφάλμα καταγράφεται (`CLUSTER_NODE_CHECK=false` για απενεργοποίηση).
 
 ### 3.3 Admission webhook *(σχέδιο)*
 
@@ -149,7 +149,7 @@ POST /cluster/scan
 
 ## 6. Παράδειγμα: η πλατφόρμα της διπλωματικής (`manager/`)
 
-Υλοποιημένες αλλαγές (v0.1.0 – v0.7.0):
+Υλοποιημένες αλλαγές (v0.1.0 – v0.7.1):
 
 - [x] `manager/.env`: `COMPLIANCE_ENGINE_URL` και `COMPLIANCE_ENGINE_API_KEY` (τα συμπληρώνει αυτόματα το `deploy.sh`, που δημιουργεί και το `compliance-engine/.env` με τυχαίο key την πρώτη φορά).
 - [x] `manager/compliance.js`: client του εργαλείου (timeout, fail-closed, έλεγχος SHA-256 στη λήψη report).
@@ -159,6 +159,7 @@ POST /cluster/scan
 - [x] Migration `database/migrations/005_a82_privileged_access.sql` (v0.3.0): ο κανόνας A.8.2 στο Policy Checklist ανά profile (προεπιλογή ON). Καμία αλλαγή στον κώδικα του `manager/`· το OpenVSCode Server ακούει στη θύρα 3000 και δεν χρειάζεται capabilities.
 - [x] Migration `database/migrations/006_a86_capacity_management.sql` (v0.4.0): ο κανόνας A.8.6 στο Policy Checklist ανά profile (προεπιλογή ON), με τα όρια κάθε profile στη στήλη τιμής (`custom_value`): Developer 250m/512Mi – 1/1Gi, Data Analyst 500m/1Gi – 2/4Gi, DevOps 250m/512Mi – 1/2Gi. Στο `manager/workstations.js` το `custom_value` στέλνεται ως `params` του κανόνα (καμία λογική ελέγχου στην πλατφόρμα).
 - [x] Migration `database/migrations/007_a831_environment_separation.sql` (v0.5.0): ο κανόνας A.8.31 στο Policy Checklist ανά profile (προεπιλογή ON), με τιμή `namespace=workstations, environment=development`, ίδια με το `K8S_NAMESPACE` του Manager. Καμία αλλαγή στον κώδικα του `manager/`.
+- [x] A.8.27 (v0.7.1): το `deploy.sh` τρέχει `node src/harden.js` μετά το namespace των workstations (οι λογαριασμοί `default` χωρίς αυτόματο token· τα workstations δεν μιλούν με το API του Kubernetes). Αν αποτύχει, το deploy συνεχίζει με προειδοποίηση και η επανεξέταση το δείχνει ως FAIL 5.1.5.
 - [x] A.8.27 (v0.7.0): καμία αλλαγή στον `manager/`. Η πλατφόρμα συνεχίζει να καλεί το `POST /cluster/scan` όπως πριν· το engine τρέχει με pm2 στον κόμβο του k3s, άρα η επαναμέτρηση λειτουργεί χωρίς ρύθμιση.
 - [x] Migration `database/migrations/008_a812_data_leakage.sql` (v0.6.0): ο κανόνας A.8.12 στο Policy Checklist ανά profile (προεπιλογή ON), με τιμή `writable=/home/workspace, /tmp` (το OpenVSCode Server γράφει μόνο στο HOME). Καμία αλλαγή στον κώδικα του `manager/`· το token του workstation είναι ήδη αρχείο από Secret.
 - [x] Audit της πλατφόρμας: μία εγγραφή `COMPLIANCE` ανά κανόνα, `COMPLIANCE-GATE` σε απόρριψη, `COMPLIANCE-ENGINE` όταν το εργαλείο δεν απαντά, `REPORT-DOWNLOAD` σε κάθε λήψη.

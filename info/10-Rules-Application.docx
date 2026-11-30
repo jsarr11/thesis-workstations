@@ -1017,3 +1017,43 @@ Tests
 Πηγές
     - kube-bench, k3s-cis-1.9 (cfg/k3s-cis-1.9): https://github.com/aquasecurity/kube-bench
     - K3s CIS Self-Assessment Guide: https://docs.k3s.io/security/self-assessment-1.8
+
+
+Δοκιμή του A.8.27 στο VM με 0.7.0 (30/11/2026 14:55, scan f5745540-77e5-4b2a-8f6e-d1a99c35a34b)
+    summary 53 PASS, 6 FAIL, 57 WARN, 14 INFO· kube-bench μόνο του 33/26/57/14 (totals_reported_by_kube_bench).
+    node_check: components_found kube-apiserver, kube-scheduler, kube-controller-manager, kubelet· 21 rechecked.
+    20 PASS με την τιμή του κόμβου (π.χ. --anonymous-auth=false, --authorization-mode=Node,RBAC, --profiling=false,
+    --bind-address=127.0.0.1, --read-only-port=0, --tls-cipher-suites με 6 ισχυρά ciphers)· 1.2.26 FAIL (--etcd-cafile not set).
+    5.1.1 και 5.1.3 PASS (μετρήθηκαν πρώτη φορά, με τον λογαριασμό μόνο ανάγνωσης).
+
+Τα 6 FAIL που έμειναν (30/11/2026 19:03, Step 53), κριτήρια από το kube-bench cfg/k3s-cis-1.9 (v0.15.6)
+    1.1.9/1.1.10  audit: find /var/lib/cni/networks ... | stat. Ο φάκελος δεν ήταν mounted στο Job. Στο VM (sudo):
+                  /var/lib/cni/networks/cbr0/* 600 root:root → ΨΕΥΤΙΚΟ. Διόρθωση: hostPath /var/lib/cni, readOnly.
+    1.1.20        audit: stat *.crt στο /var/lib/rancher/k3s/server/tls. Στο VM: *.crt 644, *.key 600 → ΣΩΣΤΗ μέτρηση.
+                  ΑΙΤΙΟΛΟΓΗΜΕΝΗ ΑΠΟΔΟΧΗ: τα πιστοποιητικά είναι δημόσια στοιχεία, τα κλειδιά 600 (1.1.21 PASS), το k3s
+                  τα ξαναγράφει 644 σε κάθε ανανέωση (μια αλλαγή με chmod δεν θα κρατούσε). Μένει FAIL στο report.
+    1.2.26        --etcd-cafile. Στο journal: --etcd-servers=unix://kine.sock (SQLite μέσω kine, χωρίς etcd) → ΔΕΝ ΙΣΧΥΕΙ.
+                  Ο engine το γράφει INFO με observed "--etcd-servers=unix://kine.sock" (με etcd μένει ο κανονικός έλεγχος).
+    5.1.5         ΑΛΗΘΙΝΟ: όλοι οι default λογαριασμοί automount <none> (compliance-system, default, kube-node-lease,
+                  kube-public, workstations). Κριτήριο: εκτός kube-system, automountServiceAccountToken ρητά false.
+    5.1.6         ΑΛΗΘΙΝΟ: το workstation-admin-7018 τρέχει με SA default και token. Κριτήριο: SA false και Pod false/notset
+                  (ή SA true και Pod false)· εξαιρέσεις μόνο για λογαριασμούς του k3s (coredns, traefik κ.λπ.).
+
+Υλοποίηση (engine 0.7.1)
+    compliance-engine/src/cluster.js: hostPath /var/lib/cni (readOnly)· SA default του compliance-system και SA kube-bench
+      με automountServiceAccountToken: false· το Job με automountServiceAccountToken: false και projected volume (token 1 ώρα,
+      ca.crt από το ConfigMap kube-root-ca.crt, namespace) στο /var/run/secrets/kubernetes.io/serviceaccount.
+    compliance-engine/src/node-check.js: 1.2.26 → INFO «not applicable» όταν --etcd-servers=unix://...
+    compliance-engine/src/harden.js (νέο): kubectl get serviceaccounts -A (μόνο default) → patch automountServiceAccountToken:
+      false σε όσους δεν το έχουν, εκτός kube-system. Ξανά και ξανά χωρίς αλλαγή.
+    deploy.sh (βήμα 3d): (cd compliance-engine && node src/harden.js) μετά το namespace των workstations· αν αποτύχει,
+      προειδοποίηση και συνέχεια (το δείχνει η επανεξέταση ως FAIL 5.1.5).
+    Tests: 93/93 (4 νέα + έλεγχοι στο Job)· integration 139/139.
+
+Δοκιμή στο VM με 0.7.1 (εκκρεμεί, μετά το push)
+    1. Στο log του deploy: [HARDEN] ... patched [compliance-system, default, kube-node-lease, kube-public, workstations]
+    2. kubectl get sa -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,AUTO:.automountServiceAccountToken | grep default
+       → false παντού εκτός kube-system
+    3. Νέο workstation: ανοίγει κανονικά· kubectl exec ... ls /var/run/secrets/kubernetes.io/serviceaccount → δεν υπάρχει
+    4. «▶ Έλεγχος cluster (CIS) τώρα»: αναμένεται 1 FAIL (1.1.20, αποδεκτό), 1.1.9/1.1.10/5.1.5/5.1.6 PASS, 1.2.26 INFO.
+    Προσοχή: τα workstations που ήδη τρέχουν κρατούν το token μέχρι να ξαναδημιουργηθούν (5.1.6 μπορεί να μείνει FAIL γι' αυτά).

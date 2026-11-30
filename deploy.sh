@@ -78,6 +78,9 @@ kc() {
   if [ -f "$HOME/.kube/config" ]; then KUBECONFIG="$HOME/.kube/config" kubectl "$@"; else sudo -n k3s kubectl "$@"; fi
 }
 kc apply -f "$REPO_DIR/deploy/k8s/workstations-namespace.yaml"
+# 3d. A.8.27 (CIS 5.1.5/5.1.6): οι λογαριασμοί default των namespaces να μη δίνουν αυτόματα token στα Pods
+#     (compliance-engine/src/harden.js, εκτός kube-system). Αν αποτύχει, η επανεξέταση του cluster το δείχνει ως FAIL.
+(cd "$ENGINE_DIR" && node src/harden.js) || echo "[WARN] harden.js απέτυχε: οι λογαριασμοί default δίνουν ακόμα token (CIS 5.1.5)"
 CURRENT_NS="$(env_value K8S_NAMESPACE .env)"
 if [ "$CURRENT_NS" != "$WS_NAMESPACE" ]; then
   LEFT="$({ kc get pods -n "${CURRENT_NS:-default}" -l managed-by=thesis-manager --no-headers 2>/dev/null || true; } | wc -l)"

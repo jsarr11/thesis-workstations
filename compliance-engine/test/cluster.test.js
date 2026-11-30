@@ -97,9 +97,16 @@ test('scan: creates the scan namespace and Job, reads results, checks PSA, delet
   assert.equal(applied[0].kind, 'Namespace');
   assert.equal(applied[0].metadata.labels['pod-security.kubernetes.io/enforce'], 'privileged');
   assert.equal(applied[1].kind, 'List');
-  assert.deepEqual(applied[1].items.map((i) => i.kind), ['ServiceAccount', 'ClusterRole', 'ClusterRoleBinding']);
+  assert.deepEqual(applied[1].items.map((i) => i.kind), ['ServiceAccount', 'ServiceAccount', 'ClusterRole', 'ClusterRoleBinding']);
   assert.equal(applied[2].kind, 'Job');
-  assert.equal(applied[2].spec.template.spec.serviceAccountName, 'kube-bench');
+  const pod = applied[2].spec.template.spec;
+  assert.equal(pod.serviceAccountName, 'kube-bench');
+  assert.equal(pod.automountServiceAccountToken, false, 'CIS 5.1.6: no automatic token');
+  const tokenMount = pod.containers[0].volumeMounts.find((m) => m.mountPath === '/var/run/secrets/kubernetes.io/serviceaccount');
+  const tokenVolume = pod.volumes.find((v) => v.name === tokenMount.name);
+  assert.equal(tokenMount.readOnly, true);
+  assert.ok(tokenVolume.projected.sources.some((s) => s.serviceAccountToken), 'explicit, time-limited token');
+  assert.ok(pod.volumes.some((v) => v.hostPath && v.hostPath.path === '/var/lib/cni'), 'CNI files visible to 1.1.9/1.1.10');
   assert.ok(fake.calls.some((c) => c.args[0] === 'delete' && c.args[1] === 'job'), 'job is cleaned up');
 });
 

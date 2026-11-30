@@ -58,6 +58,17 @@ test('recheck: a check that fails silently in kube-bench (no reason) is also mea
   assert.equal(passed.checked_by, undefined, 'a PASS of kube-bench is not touched');
 });
 
+test('recheck: 1.2.26 is not applicable when k3s has no etcd (kine over a unix socket)', () => {
+  const kine = parseLines(['msg="Running kube-apiserver --etcd-servers=unix://kine.sock --anonymous-auth=false"']);
+  const [r] = recheck([journalFail('1.2.26')], kine).results;
+  assert.equal(r.status, 'INFO');
+  assert.equal(r.kube_bench_status, 'FAIL');
+  assert.equal(r.observed, '--etcd-servers=unix://kine.sock');
+  assert.match(r.expected, /not applicable/);
+  const etcd = parseLines(['msg="Running kube-apiserver --etcd-servers=https://127.0.0.1:2379"']);
+  assert.equal(recheck([journalFail('1.2.26')], etcd).results[0].status, 'FAIL', 'with etcd the CA is required');
+});
+
 test('recheck: a wrong or missing setting on the node is a real FAIL, with the observed value', () => {
   const components = parseLines(['msg="Running kube-apiserver --anonymous-auth=true --authorization-mode=AlwaysAllow --tls-cipher-suites=TLS_RSA_WITH_RC4_128_SHA"']);
   const { results } = recheck(['1.2.1', '1.2.6', '1.2.7', '1.2.15', '1.2.29'].map((id) => journalFail(id)), components);
@@ -89,8 +100,10 @@ test('recheck: other results stay as kube-bench reported them; long reasons are 
 
 test('scanner RBAC: its own service account, read-only verbs only', () => {
   const list = scannerRbacManifest('compliance-system');
-  const [sa, role, binding] = list.items;
+  const [def, sa, role, binding] = list.items;
+  assert.deepEqual([def.metadata.name, def.automountServiceAccountToken], ['default', false], 'CIS 5.1.5');
   assert.equal(sa.metadata.namespace, 'compliance-system');
+  assert.equal(sa.automountServiceAccountToken, false, 'the token is mounted explicitly by the Job');
   const verbs = new Set(role.rules.flatMap((r) => r.verbs));
   assert.deepEqual([...verbs].sort(), ['get', 'list']);
   assert.ok(role.rules.some((r) => r.resources.includes('clusterrolebindings')));
