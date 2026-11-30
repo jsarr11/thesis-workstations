@@ -399,3 +399,12 @@ Admin dashboard
 ☐ Screenshots A.8.6 (μετά τη δοκιμή): Policy Checklist με τις τιμές, memory.max/cpu.max, "Killed", jsonpath resources
 ☐ Για το τέλος: LimitRange / ResourceQuota στο namespace workstations (δεύτερη γραμμή άμυνας για τον A.8.6)
 ☐ Μελλοντικά: αλλαγή των τιμών του A.8.6 από το UI· ephemeral-storage· παρακολούθηση της χρήσης
+
+
+Ενημέρωση 30/11/2026 13:34: A.8.6 στο VM (08-workflow, Step 47)
+☑ Δοκιμή στο VM: ON (5200: 1Gi / 1 CPU, OOMKilled και επανεκκίνηση), OFF (1641: max / max)
+☑ Αποτελέσματα στα 10, 11 και 001-Draft (περιλήψεις, 4.4, Table 5.4, 5.7, 7.8.7, 8.1, Table 8.8, 9.1, 9.5)
+☑ ΚΑΝΟΝΑΣ A.8.6: μένουν μόνο τα screenshots
+☐ Ξανά ON ο A.8.6 στο Software Developer (αν δεν έγινε)
+☐ Screenshots A.8.6: Policy Checklist με τις τιμές· terminal 5200 με memory.max/cpu.max· kubectl describe με OOMKilled
+☐ Προαιρετικά: δοκιμή Data Analyst στο VM (memory.max → 4294967296, cpu.max → 200000 100000)
