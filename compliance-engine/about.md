@@ -2,7 +2,7 @@
 
 > Αυτόνομο εργαλείο ελέγχου συμμόρφωσης (compliance) και αυτόματης αποκατάστασης (auto-remediation) για workloads σε Kubernetes, με βάση το ISO/IEC 27001:2022 Annex A.8 και τα CIS Benchmarks.
 
-**Κατάσταση (v0.3.0):** λειτουργεί το API (`/evaluate`) με τρεις κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding** και **A.8.2 Privileged access rights**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
+**Κατάσταση (v0.4.0):** λειτουργεί το API (`/evaluate`) με τέσσερις κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights** και **A.8.6 Capacity management**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
 
 ---
 
@@ -24,7 +24,7 @@
 
 ```
                       ┌──────────── Compliance Engine ─────────────────────────────────────┐
-Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.3
+Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.4
 Πλατφόρμα ───────────► POST /cluster/scan επανεξέταση cluster (kube-bench + PSA)    ✅ v0.1
 Οποιοσδήποτε (kubectl) ► Admission Webhook  έλεγχος ό,τι μπαίνει στο cluster          σχέδιο
 CI/CD ───────────────► CLI                έλεγχος αρχείων YAML πριν από το merge     σχέδιο
@@ -93,11 +93,20 @@ CI/CD ───────────────► CLI                έλε
 
 Χωρίς ρύθμιση, το container runtime δίνει σε κάθε container ένα προεπιλεγμένο σύνολο capabilities (π.χ. `CHOWN`, `SETUID`, `NET_RAW`), που ισχύουν όταν μια διεργασία γίνει root (π.χ. με `sudo`). Με `drop: ["ALL"]` ακόμη και ο root μέσα στο container δεν έχει κανένα προνόμιο του πυρήνα. Ό,τι ζητά ρητά το manifest (`privileged`, `capabilities.add`) δεν αλλάζει σιωπηλά, αφού το workload μπορεί να το χρειάζεται: το deployment μπλοκάρεται.
 
+**A.8.6 Capacity management**: Kubernetes resource requests και limits (τεκμηρίωση του Kubernetes· NSA/CISA Kubernetes Hardening Guide)
+
+| Έλεγχος | Τι κοιτάει | Αν παραβιάζεται |
+|---|---|---|
+| A86-1 | `resources.requests` και `resources.limits` για `cpu` και `memory` σε κάθε container και init container | διόρθωση: όσα λείπουν συμπληρώνονται με τις τιμές της πλατφόρμας· όσα υπάρχουν μένουν |
+| A86-2 | άκυρη ποσότητα ή `requests` μεγαλύτερα από τα `limits` | μπλοκάρισμα (αλλιώς το Kubernetes θα απέρριπτε το Pod με ασαφές σφάλμα) |
+
+Ο κανόνας έχει **παραμέτρους**: η πλατφόρμα στέλνει μαζί με τον κανόνα τις τιμές του profile, ως αντικείμενο ή ως κείμενο `requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi`. Ό,τι δεν δίνεται παίρνει την προεπιλογή του εργαλείου (οι παραπάνω τιμές). Αν οι τιμές της πλατφόρμας είναι άκυρες, το εργαλείο **δεν μαντεύει**: το deployment μπλοκάρεται. Το report γράφει ποιες τιμές χρησιμοποιήθηκαν και από πού ήρθαν (`parameters.source`: `platform` ή `engine-default`). Χωρίς limits ένα workload μπορεί να εξαντλήσει τη μνήμη ή τη CPU του κόμβου και να ρίξει τα υπόλοιπα· με limits το kubelet το περιορίζει (CPU) ή το τερματίζει (OOM) χωρίς να επηρεαστούν τα άλλα.
+
 ### Σχεδιασμένοι (Tiers 1–3, 22 έλεγχοι του Annex A.8)
 
 | Τρόπος υλοποίησης | Έλεγχοι |
 |---|---|
-| Έλεγχος και διόρθωση manifest | A.8.31, A.8.12, A.8.6, A.8.16, A.8.29, A.8.24, A.8.21 |
+| Έλεγχος και διόρθωση manifest | A.8.31, A.8.12, A.8.16, A.8.29, A.8.24, A.8.21 |
 | Εξωτερικά εργαλεία (Trivy, ClamAV, Cosign, kube-bench) | A.8.7, A.8.8, A.8.12 (secrets στο image), A.8.4, A.8.27, A.8.20, A.8.22, A.8.15 |
 | Μέσω webhook (ποιος κάνει το αίτημα) | A.8.5, A.8.32, A.8.3 (μόνο report) |
 | Ιδιότητες του ίδιου του εργαλείου | A.8.25 (shift-left έλεγχος), A.8.26 (δυναμικοί κανόνες) |

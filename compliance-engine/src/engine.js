@@ -31,6 +31,7 @@ function selectionFor(ruleId, selections) {
     provided: Boolean(s),
     changed_by: s && s.changed_by ? String(s.changed_by) : null,
     changed_at: s && s.changed_at ? String(s.changed_at) : null,
+    params: s ? s.params : undefined,
   };
 }
 
@@ -51,9 +52,11 @@ function evaluate({ manifest, rules: selections = [], context = {}, clusterRevie
 
   const ruleResults = RULES.map((rule) => {
     const selection = selectionFor(rule.id, selections);
+    // Κανόνες με παραμέτρους (π.χ. A.8.6): οι τιμές της πλατφόρμας, ή οι προεπιλογές του κανόνα, καταγράφονται στο report.
+    const parameters = rule.params ? rule.params(selection.params) : undefined;
     const checks = [];
     for (const check of rule.checks) {
-      for (const finding of check.evaluate(spec)) {
+      for (const finding of check.evaluate(spec, parameters)) {
         const entry = {
           check: check.id,
           title: check.title,
@@ -84,6 +87,9 @@ function evaluate({ manifest, rules: selections = [], context = {}, clusterRevie
       source: rule.source,
       enabled: selection.enabled,
       ...(selection.provided ? { setting_changed_by: selection.changed_by, setting_changed_at: selection.changed_at } : {}),
+      ...(parameters ? {
+        parameters: { source: parameters.source, ...parameters.values, ...(parameters.errors.length ? { errors: parameters.errors } : {}) },
+      } : {}),
       outcome: ruleOutcome(selection.enabled, checks),
       checks,
     };

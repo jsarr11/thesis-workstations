@@ -2,7 +2,7 @@
 
 > Τι πρέπει να κάνει μια πλατφόρμα για να χρησιμοποιήσει το Compliance Engine.
 
-**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.3.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
+**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.4.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
 
 ---
 
@@ -48,14 +48,15 @@ curl http://127.0.0.1:5100/health
   "rules": [
     { "id": "A.8.9", "enabled": true, "changed_by": "admin@example.com", "changed_at": "2026-10-15T09:10:00Z" },
     { "id": "A.8.28", "enabled": true },
-    { "id": "A.8.2", "enabled": true }
+    { "id": "A.8.2", "enabled": true },
+    { "id": "A.8.6", "enabled": true, "params": "requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi" }
   ],
   "context": { "platform": "my-platform", "owner": "dev@example.com", "approved_by": "admin@example.com" }
 }
 ```
 
 - `manifest`: Pod ή workload με Pod template (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob).
-- `rules`: ποιοι κανόνες είναι ενεργοί. Κανόνας που λείπει θεωρείται **απενεργοποιημένος**. Τα `changed_by` / `changed_at` (προαιρετικά) μπαίνουν στο report, ώστε να φαίνεται ποιος απενεργοποίησε έναν κανόνα.
+- `rules`: ποιοι κανόνες είναι ενεργοί. Κανόνας που λείπει θεωρείται **απενεργοποιημένος**. Τα `changed_by` / `changed_at` (προαιρετικά) μπαίνουν στο report, ώστε να φαίνεται ποιος απενεργοποίησε έναν κανόνα. Το `params` (προαιρετικό) δίνει τιμές σε κανόνες που τις χρειάζονται, π.χ. τα όρια CPU/μνήμης του A.8.6· χωρίς αυτό ισχύουν οι προεπιλογές του εργαλείου.
 - `context`: ελεύθερα στοιχεία της πλατφόρμας (ποιος, πότε, ποιο profile) που καταγράφονται αυτούσια στο report.
 
 **Απάντηση:**
@@ -66,8 +67,8 @@ curl http://127.0.0.1:5100/health
   "report_sha256": "9f2c…",
   "decision": "ALLOW",
   "compliant": true,
-  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2"], "rules_disabled": [], "checks_total": 12, "passed": 9, "remediated": 3, "blocked": 0, "violations_not_enforced": 0 },
-  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" } ],
+  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2", "A.8.6"], "rules_disabled": [], "checks_total": 14, "passed": 10, "remediated": 4, "blocked": 0, "violations_not_enforced": 0 },
+  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.6", "enabled": true, "outcome": "REMEDIATED" } ],
   "unknown_rules": [],
   "manifest": { "...": "το διορθωμένο manifest, έτοιμο για deploy" }
 }
@@ -132,6 +133,7 @@ POST /cluster/scan
 | Hardening των images στο build (non-root, χωρίς sudo, pinned εκδόσεις) | Το εργαλείο ελέγχει τα images, δεν τα ξαναχτίζει | A.8.28, A.8.2 |
 | Τα images να δηλώνουν **αριθμητικό** χρήστη (`USER 1000`, όχι `USER coder`) | Ο A.8.28 βάζει `runAsNonRoot: true` και δεν ορίζει UID· με όνομα χρήστη το kubelet δεν ξεκινά το container | A.8.28 |
 | Τα workloads να μη χρειάζονται Linux capabilities ούτε `privileged` (π.χ. θύρες πάνω από 1024, χωρίς `ping`/raw sockets) | Ο A.8.2 βάζει `capabilities.drop: ["ALL"]` και μπλοκάρει κάθε `capabilities.add` (εκτός `NET_BIND_SERVICE`) και το `privileged: true` | A.8.2 |
+| Τιμές CPU/μνήμης ανά τύπο workload (`params` του A.8.6) και αρκετοί πόροι στους κόμβους | Ο A.8.6 συμπληρώνει requests/limits· δεν ξέρει πόσους πόρους χρειάζεται κάθε εφαρμογή ούτε πόσους έχει το cluster | A.8.6 |
 | Υπογραφή των images (Cosign) | Ο κανόνας απορρίπτει ανυπόγραφα images | A.8.4 |
 | Ingress με TLS, αν εκτίθενται υπηρεσίες | Το εργαλείο ελέγχει τη ρύθμιση, δεν εγκαθιστά certificates | A.8.24, A.8.21 |
 | Backup του `compliance-engine/data/` (reports, cluster-logs, logs αποφάσεων) | Είναι τα αποδεικτικά· το εργαλείο τα γράφει, δεν κρατά αντίγραφα | A.8.13, A.8.15 |
@@ -143,7 +145,7 @@ POST /cluster/scan
 
 ## 6. Παράδειγμα: η πλατφόρμα της διπλωματικής (`manager/`)
 
-Υλοποιημένες αλλαγές (v0.1.0 – v0.3.0):
+Υλοποιημένες αλλαγές (v0.1.0 – v0.4.0):
 
 - [x] `manager/.env`: `COMPLIANCE_ENGINE_URL` και `COMPLIANCE_ENGINE_API_KEY` (τα συμπληρώνει αυτόματα το `deploy.sh`, που δημιουργεί και το `compliance-engine/.env` με τυχαίο key την πρώτη φορά).
 - [x] `manager/compliance.js`: client του εργαλείου (timeout, fail-closed, έλεγχος SHA-256 στη λήψη report).
@@ -151,6 +153,7 @@ POST /cluster/scan
 - [x] Migration `database/migrations/002_compliance_engine.sql`: ο κανόνας A.8.9 στο Policy Checklist ανά profile (προεπιλογή ON), `policy_rules.updated_by`, πίνακας `compliance_reports` (μόνο ID, SHA-256, απόφαση).
 - [x] Migration `database/migrations/004_a828_secure_coding.sql` (v0.2.0): ο κανόνας A.8.28 στο Policy Checklist ανά profile (προεπιλογή ON). Καμία αλλαγή στον κώδικα του `manager/`· τα images ήδη τελειώνουν σε `USER 1000`.
 - [x] Migration `database/migrations/005_a82_privileged_access.sql` (v0.3.0): ο κανόνας A.8.2 στο Policy Checklist ανά profile (προεπιλογή ON). Καμία αλλαγή στον κώδικα του `manager/`· το OpenVSCode Server ακούει στη θύρα 3000 και δεν χρειάζεται capabilities.
+- [x] Migration `database/migrations/006_a86_capacity_management.sql` (v0.4.0): ο κανόνας A.8.6 στο Policy Checklist ανά profile (προεπιλογή ON), με τα όρια κάθε profile στη στήλη τιμής (`custom_value`): Developer 250m/512Mi – 1/1Gi, Data Analyst 500m/1Gi – 2/4Gi, DevOps 250m/512Mi – 1/2Gi. Στο `manager/workstations.js` το `custom_value` στέλνεται ως `params` του κανόνα (καμία λογική ελέγχου στην πλατφόρμα).
 - [x] Audit της πλατφόρμας: μία εγγραφή `COMPLIANCE` ανά κανόνα, `COMPLIANCE-GATE` σε απόρριψη, `COMPLIANCE-ENGINE` όταν το εργαλείο δεν απαντά, `REPORT-DOWNLOAD` σε κάθε λήψη.
 - [x] UI: κουμπί «📄 workspace-logs» μόνο για τον admin, στην καρτέλα Workstations και στο Audit Trail (γραμμή `DEPLOY` ή `COMPLIANCE-GATE`), ώστε το report να κατεβαίνει και μετά τον τερματισμό → `GET /api/workstations/:id/compliance-report`. Ο developer δεν βλέπει το report.
 - [x] Policy Checklist με ένα υπο-tab ανά profile.

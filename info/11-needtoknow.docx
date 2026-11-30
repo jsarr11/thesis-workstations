@@ -512,3 +512,94 @@ Fail-closed (τι σημαίνει και πού είναι):
       το μήνυμα του sudo και η απόρριψη από το cluster.
     - Αν ρωτήσουν "γιατί τα workstations τα ζήτησε ο admin;": τα αιτήματα του admin εγκρίνονται αυτόματα· ο έλεγχος
       και το manifest είναι ίδια για κάθε χρήστη (ο κανόνας ανήκει στο profile, όχι στον χρήστη).
+
+
+
+
+
+====================================================================
+4. A.8.6 Capacity management  (κώδικας και tests έτοιμα, 30/11/2026 13:17· εκκρεμεί η δοκιμή στο VM)
+====================================================================
+
+4.1 Τι ζητάει το ISO, με απλά λόγια
+    "Οι πόροι να σχεδιάζονται και να παρακολουθούνται, ώστε να μην τελειώσουν."
+    Εμείς κάνουμε το κομμάτι που επιβάλλεται αυτόματα: κάθε workstation έχει όριο CPU και μνήμης ανά profile.
+    Αυτό είναι και διαθεσιμότητα (το "A" του CIA): ένα workstation δεν μπορεί να ρίξει τα άλλα.
+
+4.2 Από το ISO στο Kubernetes
+    - Επίσημο mapping CIS Controls v8 → ISO: A.8.6 → μόνο το 8.3 (χώρος για audit logs). Δεν μιλά για CPU/μνήμη.
+    - Το CIS Kubernetes Benchmark v1.8 ΔΕΝ έχει έλεγχο για resource limits.
+    - Άρα η πηγή του κανόνα είναι η τεκμηρίωση του Kubernetes και το NSA/CISA Kubernetes Hardening Guide.
+      Η αντιστοίχιση στον A.8.6 είναι δική μας απόφαση (04 §10, 05). Αν ρωτήσουν, το λέω ευθέως.
+    - Γι' αυτό οι έλεγχοι λέγονται A86-1 και A86-2, όχι CIS-x.y.z.
+
+4.3 Ο μηχανισμός (αυτό να το ξέρω καλά)
+    - requests = «χρειάζομαι τόσο». Ο scheduler βάζει το Pod μόνο σε κόμβο που έχει τόσο ελεύθερο.
+    - limits   = «ποτέ πάνω από τόσο».
+        CPU:    πάνω από το όριο → φρενάρει (throttling), δεν σκοτώνεται.
+        Μνήμη:  πάνω από το όριο → ο πυρήνας σκοτώνει τη διεργασία (OOMKilled). Τα άλλα workstations δεν το νιώθουν.
+    - Το επιβάλλει ο πυρήνας του Linux με cgroups, όχι ο engine. Ο engine απλώς γράφει τις τιμές στο manifest.
+    - Πώς το βλέπω μέσα στο workstation: cat /sys/fs/cgroup/memory.max (1073741824 = 1Gi), cat /sys/fs/cgroup/cpu.max
+      ("100000 100000" = 1 CPU). Χωρίς όριο γράφει "max".
+    - Μονάδες: 250m = 0.25 CPU (m = χιλιοστά). Mi/Gi = δυνάμεις του 2 (1Gi = 1024^3), M/G = δυνάμεις του 10.
+
+4.4 Οι δύο έλεγχοι (compliance-engine/src/rules/a-8-6-capacity-management.js)
+    A86-1 (auto)
+        - Για κάθε container και init container: υπάρχουν requests.cpu, requests.memory, limits.cpu, limits.memory;
+        - Όσα λείπουν μπαίνουν με τις τιμές του profile. Όσα υπάρχουν ΔΕΝ αλλάζουν (ο συντάκτης τα ήθελε έτσι).
+        - Γιατί διόρθωση: το workstation δουλεύει ίδια, απλώς με ταβάνι.
+    A86-2 (block)
+        - Άκυρη ποσότητα ή requests > limits → BLOCKED με αιτιολογία.
+        - Το Kubernetes θα το απέρριπτε ούτως ή άλλως, αλλά με σφάλμα που ο χρήστης δεν καταλαβαίνει και χωρίς report.
+
+4.5 Το καινούργιο: παράμετροι κανόνα
+    - Οι άλλοι κανόνες είναι ναι/όχι. Ο A.8.6 χρειάζεται ΤΙΜΕΣ, και διαφορετικές ανά profile.
+    - Οι τιμές είναι στη στήλη «Τιμή» του Policy Checklist (custom_value, υπήρχε από την αρχή αλλά ήταν κενή).
+      Τις έβαλε το migration 006:
+        Developer     250m/512Mi → 1 CPU/1Gi
+        Data Analyst  500m/1Gi   → 2 CPU/4Gi
+        DevOps        250m/512Mi → 1 CPU/2Gi
+    - Ο Manager τις στέλνει στον engine μαζί με τον διακόπτη (2 γραμμές στο manager/, καμία λογική ελέγχου).
+    - Ο engine ελέγχει ότι είναι έγκυρες. Αν δεν είναι → BLOCK. Δεν «μαντεύει» τιμές (fail-closed, όπως παντού).
+    - Αν η πλατφόρμα δεν στείλει τιμές → προεπιλογές του engine, και το report το γράφει (source: engine-default).
+    - Το report γράφει πάντα ΤΙ τιμές εφαρμόστηκαν: αποδεικτικό ότι το όριο ήταν αυτό που ορίζει η πολιτική.
+
+4.6 Τι γίνεται στο δικό μας workstation
+    - Το baseline manifest του Manager δεν έχει resources → A86-1 REMEDIATED, A86-2 PASS.
+    - Με τους τέσσερις κανόνες ON: 14 έλεγχοι, 10 PASS, 4 REMEDIATED.
+    - OFF: το workstation ξεκινά χωρίς όριο. Δουλεύει κανονικά, αλλά μπορεί να πάρει όλη τη μνήμη του VM.
+
+4.7 Δεύτερη γραμμή άμυνας;
+    - Για τους άλλους κανόνες υπάρχει το Pod Security Admission. Για τους πόρους ΔΕΝ υπάρχει: το PSA δεν κοιτά resources.
+    - Το Kubernetes έχει LimitRange (προεπιλεγμένα όρια σε κάθε Pod του namespace) και ResourceQuota (συνολικό όριο
+      του namespace). ΔΕΝ τα βάλαμε ακόμα → 09-to-do. Αν ρωτήσουν: «σήμερα το όριο το εγγυάται ο engine· αν κάποιος
+      παρακάμψει την πλατφόρμα, δεν υπάρχει όριο. Το επόμενο βήμα είναι LimitRange/ResourceQuota στο namespace».
+
+4.8 Πού είναι τι
+    - Κανόνας: compliance-engine/src/rules/a-8-6-capacity-management.js, καταχώριση στο src/rules/index.js.
+    - Engine: src/engine.js περνά τα params στον κανόνα και γράφει "parameters" στο report.
+    - Tests: compliance-engine/test/capacity-management.test.js (12 tests).
+    - Migration: database/migrations/006_a86_capacity_management.sql.
+    - Manager: manager/workstations.js (custom_value → params).
+    - Έκδοση: engine 0.4.0, ruleset 0.4.0. Integration test: 93/93.
+
+4.9 Τι ΔΕΝ καλύπτει (να το πω πριν με ρωτήσουν)
+    - Παρακολούθηση της χρήσης (γραφήματα, ειδοποιήσεις). Το ISO λέει και "monitored" → μελλοντική εργασία.
+    - Δίσκος (ephemeral-storage) → μελλοντικά.
+    - LimitRange / ResourceQuota στο namespace (4.7).
+    - Αλλαγή των τιμών από το UI: σήμερα μόνο με SQL ή migration.
+
+4.10 Πιθανές ερωτήσεις της επιτροπής
+    - "Τι σχέση έχει η χωρητικότητα με την ασφάλεια;"
+      → Διαθεσιμότητα. Χωρίς όρια, ένα λάθος script ή κακόβουλος χρήστης ρίχνει όλα τα workstations (DoS). Το NSA/CISA
+        guide το βάζει στα μέτρα ασφαλείας.
+    - "Γιατί 4Gi για τον Data Analyst, όταν το VM έχει 4 GB;"
+      → Το limit δεν δεσμεύει μνήμη· δεσμεύεται το request (1Gi). Είναι το ταβάνι για ένα βαρύ notebook. Στο cloud ο
+        κόμβος θα είναι μεγαλύτερος. Οι τιμές είναι της πολιτικής (05) και αλλάζουν ανά profile χωρίς αλλαγή κώδικα.
+    - "Γιατί δεν αλλάζετε τις τιμές που έβαλε ο συντάκτης;"
+      → Ίδια αρχή με τους άλλους κανόνες: ό,τι ζητήθηκε ρητά δεν αλλάζει σιωπηλά. Αν είναι άκυρο → BLOCK με αιτιολογία.
+    - "Πώς αποδεικνύετε ότι το όριο ισχύει;"
+      → memory.max/cpu.max μέσα στο workstation, το jsonpath του Pod, το report με before/after και parameters, και ένα
+        πρόγραμμα που ζητά περισσότερη μνήμη και τερματίζεται (Killed).
+    - "Γιατί όχι CIS;"
+      → Το CIS Kubernetes Benchmark δεν έχει τέτοιο έλεγχο. Χρησιμοποιούμε την τεκμηρίωση του Kubernetes και το NSA/CISA.

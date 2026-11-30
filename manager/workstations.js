@@ -299,7 +299,7 @@ const isoDate = (d) => (d ? new Date(d).toISOString() : null);
 
 async function evaluateCompliance(ws, podManifest) {
   const rules = await pool.query(
-    `SELECT pr.rule_key, pr.is_enabled, pr.updated_at, u.email AS updated_by_email
+    `SELECT pr.rule_key, pr.is_enabled, pr.custom_value, pr.updated_at, u.email AS updated_by_email
        FROM policy_rules pr LEFT JOIN users u ON u.id = pr.updated_by
       WHERE pr.profile_id = $1 ORDER BY pr.id`,
     [ws.profile_id]
@@ -312,6 +312,7 @@ async function evaluateCompliance(ws, podManifest) {
       enabled: r.is_enabled === true,
       changed_by: r.updated_by_email || null,
       changed_at: isoDate(r.updated_at),
+      params: r.custom_value || undefined, // τιμές του κανόνα από το checklist (π.χ. τα όρια του A.8.6)
     })),
     context: {
       platform: 'thesis-workstations',
