@@ -45,7 +45,8 @@ function clusterReviewSection(latest, now) {
   return { available: true, cluster_report_sha256: latest.sha256, age_hours: ageHours, ...latest.report };
 }
 
-function evaluate({ manifest, rules: selections = [], context = {}, clusterReview = null }) {
+// imageScans (A.8.7): για κάθε image του manifest το digest του και το τελευταίο αποτέλεσμα σάρωσης (malware.lookup).
+function evaluate({ manifest, rules: selections = [], context = {}, clusterReview = null, imageScans = {} }) {
   const working = structuredClone(manifest);
   const spec = getPodSpec(working);
   const manifestBefore = sha256(canonicalJson(manifest));
@@ -56,7 +57,7 @@ function evaluate({ manifest, rules: selections = [], context = {}, clusterRevie
     const parameters = rule.params ? rule.params(selection.params) : undefined;
     const checks = [];
     for (const check of rule.checks) {
-      for (const finding of check.evaluate(spec, parameters, working)) {
+      for (const finding of check.evaluate(spec, parameters, working, { imageScans })) {
         const entry = {
           check: check.id,
           title: check.title,
@@ -65,6 +66,7 @@ function evaluate({ manifest, rules: selections = [], context = {}, clusterRevie
           ...(finding.volume ? { volume: finding.volume } : {}),
           before: finding.actual,
           expected: finding.expected,
+          ...(finding.evidence ? { evidence: finding.evidence } : {}),
         };
         if (finding.compliant) {
           entry.status = CHECK.PASS;

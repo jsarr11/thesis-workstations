@@ -67,7 +67,8 @@ function psaStatus(namespace, nsObject) {
 }
 
 function scanNamespaceManifest(name) {
-  // Το kube-bench χρειάζεται πρόσβαση στον host (hostPID, hostPath), άρα το δικό του namespace είναι privileged.
+  // Το kube-bench (και η σάρωση του ClamAV, A.8.7) χρειάζονται πρόσβαση στον host (hostPID, hostPath),
+  // άρα το namespace των σαρώσεων είναι privileged.
   return {
     apiVersion: 'v1',
     kind: 'Namespace',
@@ -303,4 +304,4 @@ function createCluster(config, { exec = execFile, readNodeArgs = nodeCheck.readN
   return { scan };
 }
 
-module.exports = { createCluster, parseKubeBench, psaStatus, kubeBenchJob, scannerRbacManifest };
+module.exports = { createCluster, parseKubeBench, psaStatus, kubeBenchJob, scannerRbacManifest, scanNamespaceManifest };

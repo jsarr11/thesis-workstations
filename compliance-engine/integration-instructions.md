@@ -2,7 +2,7 @@
 
 > Τι πρέπει να κάνει μια πλατφόρμα για να χρησιμοποιήσει το Compliance Engine.
 
-**Κατάσταση:** τα API των ενοτήτων 3.1 και 3.2 είναι υλοποιημένα (v0.7.1). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
+**Κατάσταση:** τα API των ενοτήτων 3.1, 3.2 και 3.3 είναι υλοποιημένα (v0.8.0). Ό,τι σημειώνεται ως *(σχέδιο)* δεν υπάρχει ακόμα.
 
 ---
 
@@ -39,6 +39,8 @@ curl http://127.0.0.1:5100/health
 | `POST` | `/cluster/scan` | Επανεξέταση του cluster: kube-bench + Pod Security Admission (ενότητα 3.2) |
 | `GET` | `/cluster/latest` | Σύνοψη του τελευταίου scan |
 | `GET` | `/cluster/reports/:scan_id` | Το αποθηκευμένο cluster-logs, αυτούσιο |
+| `POST` | `/images/scan` | A.8.7: σάρωση images για malware με ClamAV (ενότητα 3.3) |
+| `GET` | `/images/scans/:scan_id` | Το αποθηκευμένο image-logs, αυτούσιο |
 
 **Αίτημα `POST /evaluate`:**
 
@@ -51,7 +53,8 @@ curl http://127.0.0.1:5100/health
     { "id": "A.8.2", "enabled": true },
     { "id": "A.8.6", "enabled": true, "params": "requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi" },
     { "id": "A.8.31", "enabled": true, "params": "namespace=workstations, environment=development" },
-    { "id": "A.8.12", "enabled": true, "params": "writable=/home/workspace, /tmp" }
+    { "id": "A.8.12", "enabled": true, "params": "writable=/home/workspace, /tmp" },
+    { "id": "A.8.7", "enabled": true, "params": "max_age_days=30" }
   ],
   "context": { "platform": "my-platform", "owner": "dev@example.com", "approved_by": "admin@example.com" }
 }
@@ -69,8 +72,8 @@ curl http://127.0.0.1:5100/health
   "report_sha256": "9f2c…",
   "decision": "ALLOW",
   "compliant": true,
-  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2", "A.8.6", "A.8.31", "A.8.12"], "rules_disabled": [], "checks_total": 19, "passed": 12, "remediated": 7, "blocked": 0, "violations_not_enforced": 0 },
-  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.6", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.31", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.12", "enabled": true, "outcome": "REMEDIATED" } ],
+  "summary": { "rules_enabled": ["A.8.9", "A.8.28", "A.8.2", "A.8.6", "A.8.31", "A.8.12", "A.8.7"], "rules_disabled": [], "checks_total": 20, "passed": 13, "remediated": 7, "blocked": 0, "violations_not_enforced": 0 },
+  "rules": [ { "rule": "A.8.9", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.28", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.2", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.6", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.31", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.12", "enabled": true, "outcome": "REMEDIATED" }, { "rule": "A.8.7", "enabled": true, "outcome": "COMPLIANT" } ],
   "unknown_rules": [],
   "manifest": { "...": "το διορθωμένο manifest, έτοιμο για deploy" }
 }
@@ -118,7 +121,38 @@ POST /cluster/scan
 
 **Τι χρειάζεται το εργαλείο:** `kubectl` και kubeconfig (`KUBECONFIG`, προεπιλογή `~/.kube/config`) με δικαίωμα να δημιουργεί namespace, Jobs, ServiceAccount, ClusterRole και ClusterRoleBinding, να αλλάζει τους λογαριασμούς `default` (`node src/harden.js`, CIS 5.1.5) (για τον λογαριασμό μόνο ανάγνωσης του kube-bench) και να διαβάζει namespaces, και πρόσβαση στο Docker Hub για το image του kube-bench. Για την επαναμέτρηση (A.8.27) το εργαλείο πρέπει να τρέχει **στον κόμβο του k3s** με χρήστη που διαβάζει το `journalctl -u k3s` (π.χ. μέλος της ομάδας `adm` ή `systemd-journal`)· αλλιώς τα αποτελέσματα μένουν όπως τα έγραψε το kube-bench και το σφάλμα καταγράφεται (`CLUSTER_NODE_CHECK=false` για απενεργοποίηση).
 
-### 3.3 Admission webhook *(σχέδιο)*
+### 3.3 Σάρωση images για malware (A.8.7)
+
+Ο κανόνας A.8.7 επιτρέπει ένα workload μόνο αν κάθε image του έχει **καθαρή σάρωση με ClamAV του ίδιου digest**. Η σάρωση κρατά λεπτά, γι' αυτό γίνεται **πριν** από το `/evaluate`, όταν ένα image μπαίνει στον κόμβο (π.χ. μετά το build/import), όχι μέσα στο αίτημα του deploy.
+
+**Αίτημα:**
+
+```json
+POST /images/scan
+{ "images": ["workstation-profile:developer"], "trigger": "DEPLOY", "requested_by": "deploy.sh", "force": false }
+```
+
+- Σαρώνονται μόνο όσα δεν έχουν αποτέλεσμα του ίδιου digest νεότερο από `MALWARE_RESCAN_HOURS` (24)· τα υπόλοιπα επιστρέφονται στο `skipped`. Με `force: true` σαρώνονται όλα.
+- Η κλήση περιμένει να τελειώσει η σάρωση (έως `MALWARE_SCAN_TIMEOUT_SECONDS`, προεπιλογή 3600)· ο καλών χρειάζεται μεγάλο timeout. Μία σάρωση τη φορά (`409`).
+- Το ίδιο κάνει από τη γραμμή εντολών: `node src/malware.js [--force] <image>…` (το χρησιμοποιεί το `deploy.sh`).
+
+**Απάντηση:**
+
+```json
+{
+  "scan_id": "…", "report_sha256": "…", "status": "COMPLETED",
+  "summary": { "images": 1, "clean": 1, "infected": 0, "error": 0 },
+  "images": [ { "image": "workstation-profile:developer", "digest": "sha256:…", "status": "CLEAN" } ],
+  "skipped": []
+}
+```
+
+- `status` ανά image: `CLEAN`, `INFECTED` ή `ERROR` (με `reason`). `status: FAILED` στο σύνολο: η σάρωση δεν ξεκίνησε (π.χ. λίγη μνήμη), με την αιτία στο `error`· αποθηκεύεται κανονικά ως αποδεικτικό.
+- Κρατήστε `scan_id` και `report_sha256` και ελέγξτε το SHA-256 κατά τη λήψη (`GET /images/scans/:scan_id`). Το report αξιολόγησης γράφει σε κάθε έλεγχο `A87-1` ποια σάρωση τον επέτρεψε.
+
+**Τι χρειάζεται το εργαλείο:** να τρέχει **στον κόμβο** του k3s, με `sudo -n k3s ctr` χωρίς κωδικό (`CTR`), τα images στο containerd του k3s (namespace `k8s.io`), kubectl για Job στο `compliance-system`, πρόσβαση στο Docker Hub για το `clamav/clamav` (μία φορά) και, για την ενημέρωση της βάσης, στο `database.clamav.net`. Περίπου 1,5 GB ελεύθερη μνήμη όσο κρατά η σάρωση.
+
+### 3.4 Admission webhook *(σχέδιο)*
 
 Όταν είναι ενεργό, το εργαλείο ελέγχει ό,τι μπαίνει στο cluster, ακόμα κι αν η πλατφόρμα δεν το καλέσει. Δεν χρειάζεται αλλαγή στον κώδικα της πλατφόρμας, μόνο οι ρυθμίσεις της ενότητας 4.
 
@@ -138,6 +172,7 @@ POST /cluster/scan
 | Τα workloads να μη χρειάζονται Linux capabilities ούτε `privileged` (π.χ. θύρες πάνω από 1024, χωρίς `ping`/raw sockets) | Ο A.8.2 βάζει `capabilities.drop: ["ALL"]` και μπλοκάρει κάθε `capabilities.add` (εκτός `NET_BIND_SERVICE`) και το `privileged: true` | A.8.2 |
 | Οι φάκελοι στους οποίους γράφει κάθε εφαρμογή (`params` του A.8.12, π.χ. το HOME και το `/tmp`) και τα secrets ως αρχεία | Ο A.8.12 κάνει το root filesystem μόνο για ανάγνωση· εφαρμογή που γράφει σε φάκελο εκτός λίστας αποτυγχάνει· secrets σε μεταβλητές ή ως απλό κείμενο στο manifest μπλοκάρονται | A.8.12 |
 | Τιμές CPU/μνήμης ανά τύπο workload (`params` του A.8.6) και αρκετοί πόροι στους κόμβους | Ο A.8.6 συμπληρώνει requests/limits· δεν ξέρει πόσους πόρους χρειάζεται κάθε εφαρμογή ούτε πόσους έχει το cluster | A.8.6 |
+| Σάρωση κάθε νέου ή αλλαγμένου image (`POST /images/scan` ή `node src/malware.js`) πριν από το deploy | Το `/evaluate` δεν σαρώνει (θα κρατούσε λεπτά)· χωρίς πρόσφατη καθαρή σάρωση του ίδιου digest ο A.8.7 μπλοκάρει | A.8.7 |
 | Υπογραφή των images (Cosign) | Ο κανόνας απορρίπτει ανυπόγραφα images | A.8.4 |
 | Ingress με TLS, αν εκτίθενται υπηρεσίες | Το εργαλείο ελέγχει τη ρύθμιση, δεν εγκαθιστά certificates | A.8.24, A.8.21 |
 | Backup του `compliance-engine/data/` (reports, cluster-logs, logs αποφάσεων) | Είναι τα αποδεικτικά· το εργαλείο τα γράφει, δεν κρατά αντίγραφα | A.8.13, A.8.15 |
@@ -149,7 +184,7 @@ POST /cluster/scan
 
 ## 6. Παράδειγμα: η πλατφόρμα της διπλωματικής (`manager/`)
 
-Υλοποιημένες αλλαγές (v0.1.0 – v0.7.1):
+Υλοποιημένες αλλαγές (v0.1.0 – v0.8.0):
 
 - [x] `manager/.env`: `COMPLIANCE_ENGINE_URL` και `COMPLIANCE_ENGINE_API_KEY` (τα συμπληρώνει αυτόματα το `deploy.sh`, που δημιουργεί και το `compliance-engine/.env` με τυχαίο key την πρώτη φορά).
 - [x] `manager/compliance.js`: client του εργαλείου (timeout, fail-closed, έλεγχος SHA-256 στη λήψη report).
@@ -162,6 +197,7 @@ POST /cluster/scan
 - [x] A.8.27 (v0.7.1): το `deploy.sh` τρέχει `node src/harden.js` μετά το namespace των workstations (οι λογαριασμοί `default` χωρίς αυτόματο token· τα workstations δεν μιλούν με το API του Kubernetes). Αν αποτύχει, το deploy συνεχίζει με προειδοποίηση και η επανεξέταση το δείχνει ως FAIL 5.1.5.
 - [x] A.8.27 (v0.7.0): καμία αλλαγή στον `manager/`. Η πλατφόρμα συνεχίζει να καλεί το `POST /cluster/scan` όπως πριν· το engine τρέχει με pm2 στον κόμβο του k3s, άρα η επαναμέτρηση λειτουργεί χωρίς ρύθμιση.
 - [x] Migration `database/migrations/008_a812_data_leakage.sql` (v0.6.0): ο κανόνας A.8.12 στο Policy Checklist ανά profile (προεπιλογή ON), με τιμή `writable=/home/workspace, /tmp` (το OpenVSCode Server γράφει μόνο στο HOME). Καμία αλλαγή στον κώδικα του `manager/`· το token του workstation είναι ήδη αρχείο από Secret.
+- [x] Migration `database/migrations/009_a87_malware.sql` (v0.8.0): ο κανόνας A.8.7 στο Policy Checklist ανά profile (προεπιλογή ON), με τιμή `max_age_days=30`. Το `deploy.sh` (βήμα 5b) σαρώνει τα workstation images με `node src/malware.js` μετά το import στο k3s· αν η σάρωση αποτύχει, το deploy συνεχίζει με προειδοποίηση και ο A.8.7 μπλοκάρει τα workstations του image. Στον `manager/` άλλαξε μόνο το μήνυμα του Step 1 στο log.
 - [x] Audit της πλατφόρμας: μία εγγραφή `COMPLIANCE` ανά κανόνα, `COMPLIANCE-GATE` σε απόρριψη, `COMPLIANCE-ENGINE` όταν το εργαλείο δεν απαντά, `REPORT-DOWNLOAD` σε κάθε λήψη.
 - [x] UI: κουμπί «📄 workspace-logs» μόνο για τον admin, στην καρτέλα Workstations και στο Audit Trail (γραμμή `DEPLOY` ή `COMPLIANCE-GATE`), ώστε το report να κατεβαίνει και μετά τον τερματισμό → `GET /api/workstations/:id/compliance-report`. Ο developer δεν βλέπει το report.
 - [x] Policy Checklist με ένα υπο-tab ανά profile.

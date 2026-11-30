@@ -465,3 +465,30 @@ Admin dashboard
 ☐ Push, δοκιμή 0.7.1 στο VM (10 «Δοκιμή στο VM με 0.7.1»): αναμένεται μόνο 1.1.20 FAIL
 ☐ Ξαναδημιουργία των workstations που τρέχουν (κρατούν το παλιό token)
 ☐ Συμπλήρωση των [TODO] του A.8.27 στο draft· screenshots
+
+Ενημέρωση 30/11/2026 19:09: ΕΚΚΡΕΜΟΤΗΤΑ A.8.27 (Step 53)
+☑ 0.7.1 στο VM: 2 FAIL (1.1.20 αποδεκτό, 5.1.6)
+☐ Νέο workstation → «Έλεγχος cluster (CIS) τώρα» → 5.1.6 PASS; το workstation χωρίς token (ls /var/run/secrets/... → No such file)
+☐ Μετά: καταγραφή αποτελεσμάτων (08, 10, 11, 09) και συμπλήρωση των [TODO] του A.8.27 στο draft
+
+Ενημέρωση 30/11/2026 19:14: A.8.27, εκκρεμότητα (08-workflow, Step 54)
+☑ Νέο workstation → scan: πάλι 2 FAIL (1.1.20 αποδεκτό, 5.1.6)
+☐ A.8.27: διερεύνηση του 5.1.6 (υπόθεση: το pod του kube-bench με το ρητό token μετράει στο scan)· αν χρειαστεί, ο engine
+  ξαναμετρά το 5.1.6 μόνος του με kubectl και απόδειξη ανά pod
+☐ A.8.27: καταγραφή των αποτελεσμάτων της 0.7.1 στα 10, 11 και συμπλήρωση των [TODO] στο 001-Draft (5.1.6 ως ανοιχτό εύρημα)
+☐ Screenshots A.8.27
+☑ Έκλεισαν με τα Steps 52-53 τα παλιά της 15/10: ανάλυση των 28 FAIL του kube-bench, journalctl και ServiceAccount στο Job
+☐ Επόμενος κανόνας (Tier 1): A.8.7 Protection against malware (ClamAV)
+
+Ενημέρωση 30/11/2026 19:45: A.8.7 Protection against malware (08-workflow, Step 55)
+☑ Κώδικας: src/malware.js (ClamAV, mount από το containerd, Job με όριο μνήμης), κανόνας a-8-7-malware.js, POST /images/scan,
+  engine 0.8.0 / ruleset 0.7.0, deploy.sh βήμα 5b, migration 009
+☑ Tests 115/115· docs engine, README, INSTALL, 10 (ενότητα 8), 11 (ενότητα 8), 001-Draft (6.4.6, 7.8.10 κ.λπ.)
+☑ 001-Draft: τα [TODO] της 0.7.1 του A.8.27 συμπληρώθηκαν (56/2/57/15, 5.1.6 ανοιχτό)
+☐ Push και δοκιμή στο VM (10, ενότητα 8, «Δοκιμή στο VM»: σάρωση στο deploy, skipped, workstation με evidence, EICAR, OFF)
+☐ Μετά τη δοκιμή: αποτελέσματα στα 08, 10, 11, 09 και στα [TODO] του A.8.7 στο 001-Draft (8.1, 5.7, 8.9, 9.1, 9.5, App II, abstract)
+☐ Integration tests με migration 009 (το harness πρέπει να ξαναγραφτεί) ή η δοκιμή στο VM ως integration test
+☐ Χρόνος ενός /evaluate με τον A.8.7 στο VM (μία κλήση του ctr ανά αξιολόγηση)
+☐ Word: F9 στα περιεχόμενα (νέες ενότητες 6.4.6, 7.8.10)
+☐ Screenshots A.8.7
+☐ ΜΕΤΑ το Tier 1: επόμενος κανόνας (Tier 2: A.8.8 Trivy, ή A.8.20/A.8.22 NetworkPolicies)

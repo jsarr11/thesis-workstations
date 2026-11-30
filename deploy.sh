@@ -144,6 +144,14 @@ if sudo -n docker info >/dev/null 2>&1 && sudo -n k3s ctr version >/dev/null 2>&
       sudo -n docker save "$img" | sudo -n k3s ctr -n k8s.io images import -
     fi
   done
+
+  # 5b. A.8.7: σάρωση των workstation images για malware (ClamAV) από το Compliance Engine (src/malware.js).
+  #     Σαρώνονται μόνο όσα δεν έχουν πρόσφατο αποτέλεσμα (24 ώρες) του ίδιου digest· η πρώτη φορά κρατά λίγα λεπτά.
+  #     Αν αποτύχει, το deploy συνεχίζει, αλλά ο κανόνας A.8.7 μπλοκάρει τα workstations όσων images δεν σαρώθηκαν.
+  SCAN_IMAGES=()
+  for profile in "${PROFILES[@]}"; do SCAN_IMAGES+=("workstation-profile:$profile"); done
+  echo "=== A.8.7: malware scan of the workstation images (ClamAV) ==="
+  (cd "$ENGINE_DIR" && node src/malware.js "${SCAN_IMAGES[@]}")     || echo "[WARN] Η σάρωση για malware δεν ολοκληρώθηκε καθαρά: δες τα μηνύματα [MALWARE] παραπάνω (ο κανόνας A.8.7 μπλοκάρει ό,τι δεν είναι καθαρό)"
 else
   echo "[!] Δεν υπάρχει passwordless sudo για τον runner — παραλείπεται ο έλεγχος images (τρέξε το deploy.sh χειροκίνητα)"
 fi

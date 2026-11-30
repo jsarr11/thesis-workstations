@@ -162,5 +162,5 @@ test('ruleset lists A.8.2 with its four checks', () => {
   assert.equal(described.iso.control, 'A.8.2');
   assert.deepEqual(described.checks.map((c) => [c.id, c.remediation]),
     [['CIS-5.2.10', 'auto'], ['CIS-5.2.2', 'block'], ['CIS-5.2.8', 'block'], ['CIS-5.2.9', 'block']]);
-  assert.equal(report.engine.ruleset_version, '0.6.0');
+  assert.equal(report.engine.ruleset_version, '0.7.0');
 });

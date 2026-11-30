@@ -161,17 +161,18 @@ test('every container and init container is checked; Deployments use the Pod tem
   assert.deepEqual(spec.volumes.map((v) => v.name), ['a812-writable-0', 'a812-writable-1'], 'one emptyDir per container and path');
 });
 
-test('ruleset lists A.8.12 with its three checks; all six rules together on the baseline Pod', () => {
+test('ruleset lists A.8.12 with its three checks; six rules together on the baseline Pod (A.8.7 off)', () => {
   const rules = ['A.8.9', 'A.8.28', 'A.8.2', 'A.8.6'].map((id) => ({ id, enabled: true }))
     .concat([{ id: 'A.8.31', enabled: true, params: 'namespace=workstations, environment=development' }], on(PLATFORM));
   const { report, manifest } = evaluate({ manifest: basePod(), rules });
   const described = report.ruleset.find((r) => r.id === 'A.8.12');
   assert.deepEqual(described.checks.map((c) => [c.id, c.remediation]), [['A812-1', 'auto'], ['A812-2', 'block'], ['CIS-5.4.1', 'block']]);
-  assert.equal(report.engine.ruleset_version, '0.6.0');
+  assert.equal(report.engine.ruleset_version, '0.7.0');
   assert.equal(report.decision, 'ALLOW');
-  assert.equal(report.summary.checks_total, 19);
+  assert.equal(report.summary.checks_total, 20, 'A.8.7 is off here (no scan information) but its check is still evaluated');
   assert.equal(report.summary.passed, 12);
   assert.equal(report.summary.remediated, 7);
+  assert.equal(report.summary.violations_not_enforced, 1);
   const sc = manifest.spec.containers[0].securityContext;
   assert.deepEqual([sc.allowPrivilegeEscalation, sc.readOnlyRootFilesystem, sc.capabilities.drop], [false, true, ['ALL']]);
   assert.equal(sha256(canonicalJson(manifest)), report.manifest.sha256_after);

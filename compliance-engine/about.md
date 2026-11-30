@@ -2,7 +2,7 @@
 
 > Αυτόνομο εργαλείο ελέγχου συμμόρφωσης (compliance) και αυτόματης αποκατάστασης (auto-remediation) για workloads σε Kubernetes, με βάση το ISO/IEC 27001:2022 Annex A.8 και τα CIS Benchmarks.
 
-**Κατάσταση (v0.7.1):** λειτουργεί το API (`/evaluate`) με έξι κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management**, **A.8.31 Separation of environments** και **A.8.12 Data leakage prevention**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission), της οποίας η μέτρηση διορθώνεται στον κόμβο (**A.8.27 Secure system architecture**). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
+**Κατάσταση (v0.8.0):** λειτουργεί το API (`/evaluate`) με επτά κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management**, **A.8.31 Separation of environments**, **A.8.12 Data leakage prevention** και **A.8.7 Protection against malware** (σάρωση κάθε image με ClamAV, `/images/scan`), μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission), της οποίας η μέτρηση διορθώνεται στον κόμβο (**A.8.27 Secure system architecture**). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
 
 ---
 
@@ -26,6 +26,7 @@
                       ┌──────────── Compliance Engine ─────────────────────────────────────┐
 Πλατφόρμα ───────────► POST /evaluate     έλεγχος + διόρθωση πριν από το deploy      ✅ v0.6
 Πλατφόρμα ───────────► POST /cluster/scan επανεξέταση cluster (kube-bench + PSA)    ✅ v0.1
+Πλατφόρμα / deploy ──► POST /images/scan  σάρωση images για malware (ClamAV)       ✅ v0.8
 Οποιοσδήποτε (kubectl) ► Admission Webhook  έλεγχος ό,τι μπαίνει στο cluster          σχέδιο
 CI/CD ───────────────► CLI                έλεγχος αρχείων YAML πριν από το merge     σχέδιο
 Υπεύθυνος ασφαλείας ─► UI                 κανόνες ON/OFF, reports                    σχέδιο
@@ -123,12 +124,29 @@ CI/CD ───────────────► CLI                έλε
 
 Παράμετροι: `writable=/home/workspace, /tmp` (κείμενο ή αντικείμενο `{ writable: [...] }`). Χωρίς παραμέτρους εγγράψιμο είναι μόνο το `/tmp`. Φάκελος του συστήματος (`/usr`, `/etc`, `/bin`, `/lib`, `/proc`, `/sys`, `/dev` κ.λπ.) ή άκυρο path δεν γίνεται δεκτό, γιατί ένα volume εκεί θα έκρυβε τα αρχεία του image: ο κανόνας μπλοκάρει. Τα εγγράψιμα volumes είναι `emptyDir`: ζουν όσο το Pod, όπως και σήμερα τα αρχεία του container.
 
+**A.8.7 Protection against malware**: σάρωση κάθε container image με **ClamAV** πριν τρέξει (NIST SP 800-190 §4.1.3, embedded malware). Το CIS Benchmark δεν καλύπτει malware, και το Trivy ψάχνει ευπάθειες (CVEs), όχι κακόβουλο κώδικα.
+
+| Έλεγχος | Τι κοιτάει | Αν παραβιάζεται |
+|---|---|---|
+| A87-1 | για κάθε container και init container: το τελευταίο οριστικό αποτέλεσμα σάρωσης του **ίδιου digest** του image, όπως το έχει το containerd του κόμβου | μολυσμένο (`INFECTED`), χωρίς σάρωση (`NOT_SCANNED`, και όταν σαρώθηκε μόνο παλαιότερο build), άγνωστο image (`UNKNOWN_IMAGE`) ή καθαρό αλλά παλαιότερο από `max_age_days` (`SCAN_OUTDATED`): μπλοκάρισμα |
+
+Παράμετροι: `max_age_days=30` (πόσες μέρες ισχύει ένα καθαρό αποτέλεσμα· οι υπογραφές του ClamAV ανανεώνονται καθημερινά). Ο κανόνας δεν διορθώνει τίποτα: ένα μολυσμένο image δεν «διορθώνεται» στο manifest. Στο report, κάθε έλεγχος γράφει ως `evidence` ποια σάρωση τον επέτρεψε (`scan_id`, SHA-256 του image-logs, digest, έκδοση και βάση του ClamAV).
+
+Η σάρωση (`src/malware.js`, CLI `node src/malware.js [--force] <image>…` ή `POST /images/scan`):
+
+1. Έλεγχος πόρων: χωρίς `MALWARE_MIN_AVAILABLE_MB` (1536) ελεύθερη μνήμη ή `MALWARE_MIN_FREE_DISK_MB` (1024) δίσκο η σάρωση δεν ξεκινά (`FAILED` με την αιτία). Μία σάρωση τη φορά στον κόμβο (κλείδωμα αρχείου, και ανάμεσα στο CLI και τον server).
+2. Το digest κάθε image από το containerd του k3s (`k3s ctr images ls`) και **mount μόνο για ανάγνωση** (`k3s ctr images mount`): overlay πάνω στα layers που ήδη υπάρχουν, χωρίς αντίγραφο στον δίσκο.
+3. Job `clamav-scan-*` στο `compliance-system` με το επίσημο image `clamav/clamav:1.5.5`: `freshclam` (ενημέρωση της βάσης, αν υπάρχει ίντερνετ· αλλιώς μένει η βάση του image και καταγράφεται), μετά `clamscan` σε όλα τα images μαζί (η βάση φορτώνεται μία φορά), με όριο μνήμης `MALWARE_MEMORY_LIMIT` (2Gi) και χωρίς token του Kubernetes. Τα εργαλεία της σάρωσης είναι του ClamAV, όχι του image που ελέγχεται. Τα symlinks του image δεν ακολουθούνται.
+4. Αποτέλεσμα ανά image: `CLEAN`, `INFECTED` (αρχεία και υπογραφές) ή `ERROR` (π.χ. το clamscan τερματίστηκε από έλλειψη μνήμης). Ποτέ «καθαρό» χωρίς ολοκληρωμένη σάρωση. Το report αποθηκεύεται ως **image-logs** με SHA-256· ακολουθεί unmount και διαγραφή του Job.
+
+Δεν τρέχει μόνιμη υπηρεσία (`clamd`, που κατά την τεκμηρίωση του ClamAV θέλει 3–4 GiB RAM): η μνήμη πιάνεται μόνο όσο κρατά η σάρωση. Το `deploy.sh` σαρώνει τα workstation images μετά το import στο k3s, μόνο όσα δεν έχουν αποτέλεσμα του ίδιου digest νεότερο από `MALWARE_RESCAN_HOURS` (24).
+
 ### Σχεδιασμένοι (Tiers 1–3, 22 έλεγχοι του Annex A.8)
 
 | Τρόπος υλοποίησης | Έλεγχοι |
 |---|---|
 | Έλεγχος και διόρθωση manifest | A.8.16, A.8.29, A.8.24, A.8.21 |
-| Εξωτερικά εργαλεία (Trivy, ClamAV, Cosign, kube-bench) | A.8.7, A.8.8, A.8.12 (secrets στο image), A.8.4, A.8.27, A.8.20, A.8.22, A.8.15 |
+| Εξωτερικά εργαλεία (Trivy, Cosign) και έλεγχοι του cluster | A.8.8, A.8.12 (secrets στο image), A.8.4, A.8.20, A.8.22, A.8.15 |
 | Μέσω webhook (ποιος κάνει το αίτημα) | A.8.5, A.8.32, A.8.3 (μόνο report) |
 | Ιδιότητες του ίδιου του εργαλείου | A.8.25 (shift-left έλεγχος), A.8.26 (δυναμικοί κανόνες) |
 
@@ -140,6 +158,8 @@ CI/CD ───────────────► CLI                έλε
 data/
 ├── reports/<report_id>.json        ένα πλήρες report ανά αξιολόγηση (workspace-logs)
 ├── cluster/<scan_id>.json          ένα πλήρες report ανά επανεξέταση του cluster (cluster-logs)
+├── images/<scan_id>.json           ένα πλήρες report ανά σάρωση images για malware (image-logs, A.8.7)
+├── malware/                        προσωρινά mounts των images και κλείδωμα της σάρωσης (άδειο όταν δεν τρέχει σάρωση)
 └── logs/decisions-YYYY-MM-DD.jsonl ημερήσιο log αποφάσεων (μία γραμμή ανά αξιολόγηση ή scan, μόνο προσθήκες)
 ```
 
@@ -153,7 +173,7 @@ data/
 - **Το hardening των images** (αφαίρεση sudo, pinning εκδόσεων, υπογραφή). Γίνεται στο build της πλατφόρμας· το εργαλείο ελέγχει το αποτέλεσμα (scans, υπογραφή).
 - **Την υποδομή** (namespaces με τα labels του Pod Security Admission, audit logging του k3s, Ingress, TLS). Το εργαλείο ελέγχει ότι υπάρχουν και αναφέρει όσα λείπουν.
 
-**Γνωστό ρίσκο:** για να στήσει το Job του kube-bench το εργαλείο χρησιμοποιεί το kubeconfig του μηχανήματος (πλήρη δικαιώματα στο cluster). Το ίδιο το kube-bench τρέχει πια με δικό του ServiceAccount μόνο ανάγνωσης (v0.7.0)· ο λογαριασμός του εργαλείου θα περιοριστεί με τον κανόνα A.8.3.
+**Γνωστό ρίσκο:** για να στήσει το Job του kube-bench το εργαλείο χρησιμοποιεί το kubeconfig του μηχανήματος (πλήρη δικαιώματα στο cluster). Το ίδιο το kube-bench τρέχει πια με δικό του ServiceAccount μόνο ανάγνωσης (v0.7.0)· ο λογαριασμός του εργαλείου θα περιοριστεί με τον κανόνα A.8.3. Για τη σάρωση malware (A.8.7) το εργαλείο καλεί `sudo -n k3s ctr` (ο χρήστης του έχει ήδη αυτό το δικαίωμα για το deploy, `deploy/runner-sudoers`), και το clamscan τρέχει ως root μέσα στο container του, με τα images μόνο για ανάγνωση. Ανάμεσα στον έλεγχο του digest και την εκκίνηση του Pod υπάρχει ένα μικρό διάστημα (δευτερόλεπτα) στο οποίο το tag θα μπορούσε να αλλάξει· το κλείνει μόνο ένα admission webhook ή η αναφορά του image με digest (μελλοντική εργασία).
 
 Τι χρειάζεται να κάνει μια πλατφόρμα για να το χρησιμοποιήσει: [integration-instructions.md](integration-instructions.md).
 
@@ -169,6 +189,7 @@ compliance-engine/
 │   ├── cluster.js       επανεξέταση του cluster: kube-bench (Job) και Pod Security Admission, μέσω kubectl
 │   ├── node-check.js    A.8.27: επαναμέτρηση στον κόμβο (journalctl) όσων ελέγχων το kube-bench δεν μέτρησε
 │   ├── harden.js        A.8.27 (CIS 5.1.5): οι λογαριασμοί default χωρίς αυτόματο token (από το deploy.sh)
+│   ├── malware.js       A.8.7: σάρωση images με ClamAV (mount από το containerd, Job με όριο μνήμης), CLI για το deploy.sh
 │   ├── canonical.js     κανονικοποιημένο JSON και SHA-256
 │   ├── config.js        ρυθμίσεις από .env
 │   └── rules/           ένας κανόνας ανά αρχείο

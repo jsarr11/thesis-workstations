@@ -1057,3 +1057,179 @@ Tests
     3. Νέο workstation: ανοίγει κανονικά· kubectl exec ... ls /var/run/secrets/kubernetes.io/serviceaccount → δεν υπάρχει
     4. «▶ Έλεγχος cluster (CIS) τώρα»: αναμένεται 1 FAIL (1.1.20, αποδεκτό), 1.1.9/1.1.10/5.1.5/5.1.6 PASS, 1.2.26 INFO.
     Προσοχή: τα workstations που ήδη τρέχουν κρατούν το token μέχρι να ξαναδημιουργηθούν (5.1.6 μπορεί να μείνει FAIL γι' αυτά).
+
+
+Δοκιμή του A.8.27 στο VM με 0.7.1 (30/11/2026 17:06, scan 620e0301-a5a7-4fcb-bb82-13a10083b80d· 08-workflow Steps 53-54)
+    summary 56 PASS, 2 FAIL, 57 WARN, 15 INFO· kube-bench μόνο του 36/23/57/14 (totals_reported_by_kube_bench).
+    1.1.9/1.1.10 PASS (με το /var/lib/cni), 5.1.5 PASS (harden.js), 1.2.26 INFO (--etcd-servers=unix://kine.sock),
+    1.1.20 FAIL (αιτιολογημένη αποδοχή).
+    5.1.6 FAIL. Πρώτη εξήγηση: έτρεχε ακόμα το παλιό workstation-admin-7018 (με token). Νέο workstation και νέο scan
+    (30/11/2026 19:10, κατά τον χρήστη): πάλι 2 FAIL. Άρα η εξήγηση δεν αρκεί.
+    Απόφαση του χρήστη (Step 54): ο A.8.27 κλείνει με ΑΝΟΙΧΤΟ ΕΥΡΗΜΑ το 5.1.6 (09-to-do).
+    Υπόθεση για τη διερεύνηση (ΔΕΝ έχει ελεγχθεί): το 5.1.6 πιάνει το ίδιο το pod του kube-bench, που παίρνει token ρητά
+    (projected volume) και υπάρχει μόνο όσο τρέχει το scan. Αν ισχύει, ο engine μπορεί να ξαναμετρά το 5.1.6 μόνος του με
+    kubectl και απόδειξη ανά pod, εξαιρώντας το δικό του Job.
+    Κάλυψη: από 28 FAIL σε 2· το ένα αποδεκτό με αιτιολόγηση, το άλλο ανοιχτό. Μένουν τα screenshots.
+
+
+
+8. A.8.7 Protection against malware  (κώδικας και tests έτοιμα, 30/11/2026· 08-workflow Step 55· εκκρεμεί η δοκιμή στο VM)
+
+Τι λέει το ISO
+
+"Protection against malware shall be implemented and supported by appropriate user awareness."
+(ISO/IEC 27001:2022, Annex A.8.7)
+
+Δηλαδή: μέτρα ώστε κακόβουλος κώδικας (ιοί, trojans, miners, backdoors) να μη φτάνει και να μην τρέχει στα συστήματα.
+Επίσημο mapping CIS Controls v8 → ISO (info/CIS-27001-Mapping): A.8.7 → 10.1 "Deploy and Maintain Anti-Malware
+Software", 10.2 "Configure Automatic Anti-Malware Signature Updates", και 2.5, 9.7, 10.4, 10.6, 10.7, 14.2, όλα "Subset".
+Στο project (04, Tier 1 #3): «σάρωση των base images πριν το deployment, ώστε να απορρίπτονται τα μολυσμένα images».
+Το CIS Benchmark δεν καλύπτει malware· το Trivy ελέγχει ευπάθειες (CVEs), ρυθμίσεις και secrets, ΟΧΙ malware.
+Άρα χρειάζεται antivirus scanner στο filesystem του image: ClamAV (ανοιχτού κώδικα, Cisco Talos).
+NIST SP 800-190 §4.1.3 (Embedded malware): τα images μπορεί να περιέχουν κακόβουλα αρχεία, από την αρχή ή από
+παραβιασμένη πηγή, και πρέπει να ελέγχονται πριν τρέξουν.
+
+Εξήγηση
+
+    Ένα workstation τρέχει ό,τι υπάρχει μέσα στο image του. Αν το image (ή ένα layer του, π.χ. ένα πακέτο που μπήκε στο
+    build) έχει κακόβουλο αρχείο, κάθε workstation του profile το έχει. Ο έλεγχος πρέπει να γίνει στο ΙΔΙΟ το image που θα
+    τρέξει: αν το image ξαναγίνει build, είναι άλλο image (άλλο digest) και χρειάζεται νέα σάρωση.
+    Μέτρηση στο VM πριν (Step 55): RAM 3.8Gi, 2.4Gi διαθέσιμα, swap 2.9Gi· δίσκος 8.1G ελεύθερα (72%). Η τεκμηρίωση του
+    ClamAV προτείνει 3-4 GiB για την υπηρεσία clamd (μόνιμη, με τη βάση στη μνήμη) → ΟΧΙ clamd. Το clamscan τρέχει μόνο όταν
+    χρειάζεται (~1-1.5 GB όσο κρατά η σάρωση), με όριο μνήμης.
+
+Πώς το λύνω
+
+Η σάρωση (compliance-engine/src/malware.js), ΔΕΝ γίνεται μέσα στο /evaluate (θα κρατούσε λεπτά):
+    1. Έλεγχος πόρων: MemAvailable (/proc/meminfo) ≥ 1536 MB και δίσκος ≥ 1024 MB, αλλιώς FAILED με την αιτία (καμία
+       σάρωση, κανένα mount). Μία σάρωση τη φορά (κλείδωμα αρχείου data/malware/scan.lock, και ανάμεσα σε CLI και server).
+    2. sudo -n k3s ctr -n k8s.io images ls → το digest κάθε image (π.χ. docker.io/library/workstation-profile:developer).
+    3. sudo -n k3s ctr -n k8s.io images mount <ref> data/malware/mnt/<id>: το image ανοίγει ΜΟΝΟ ΓΙΑ ΑΝΑΓΝΩΣΗ (overlay
+       πάνω στα layers που ήδη υπάρχουν στο containerd, ΧΩΡΙΣ αντίγραφο στον δίσκο).
+    4. Job clamav-scan-<hex> στο compliance-system (image docker.io/clamav/clamav:1.5.5, με βάση ιών μέσα):
+         - κάθε image ως hostPath (type Directory), readOnly, στο /scan/<i>
+         - όριο μνήμης 2Gi (request 1Gi): αν το ξεπεράσει, τερματίζεται μόνο το clamscan (exit 137 → ERROR)
+         - automountServiceAccountToken: false (δεν μιλά με το API), allowPrivilegeEscalation: false
+         - freshclam με δική μας ρύθμιση (/tmp/freshclam.conf) → ενημέρωση της βάσης· αν αποτύχει (π.χ. χωρίς ίντερνετ),
+           μένει η βάση του image και καταγράφεται (database_update.ok false)
+         - clamscan --recursive --infected --follow-dir-symlinks=0 --follow-file-symlinks=0 σε ΟΛΑ τα images μαζί
+           (η βάση φορτώνεται μία φορά). Τα symlinks δεν ακολουθούνται γιατί θα έδειχναν σε αρχεία του container του ClamAV.
+       Τα εργαλεία της σάρωσης είναι του ClamAV, όχι του image που ελέγχεται (ένα μολυσμένο image δεν μπορεί να «κρύψει»
+       αρχεία από ένα δικό του, πειραγμένο εργαλείο).
+    5. Αποτέλεσμα ανά image: CLEAN, INFECTED (αρχεία + υπογραφές, έως 50 στη λίστα, πάντα το πλήθος) ή ERROR.
+       ΠΟΤΕ CLEAN χωρίς ολοκληρωμένη σάρωση: χωρίς σύνοψη ή με exit διαφορετικό από 0/1 → ERROR.
+    6. Report image-logs (data/images/<scan_id>.json, SHA-256, γραμμή στο log αποφάσεων) με: digest, έκδοση ClamAV,
+       έκδοση/ημερομηνία της βάσης (daily), αποτέλεσμα του freshclam, επιλογές, στατιστικά, μνήμη/δίσκο της στιγμής.
+    7. Πάντα στο τέλος: διαγραφή του Job, unmount (--rm, σβήνει και το snapshot), σβήσιμο του φακέλου, ελευθέρωση του
+       κλειδώματος. Ό,τι έμεινε από διακοπή καθαρίζεται στην επόμενη σάρωση.
+Ποιος τη ζητά:
+    deploy.sh (βήμα 5b, μετά το import στο k3s): node src/malware.js workstation-profile:developer ...:data-analyst ...:devops
+      → σαρώνονται μόνο όσα δεν έχουν οριστικό αποτέλεσμα (CLEAN/INFECTED) του ίδιου digest νεότερο από 24 ώρες.
+      Αν αποτύχει: [WARN] και το deploy συνεχίζει (ο κανόνας μπλοκάρει ό,τι δεν είναι καθαρό).
+    POST /images/scan { images, force, trigger, requested_by } και GET /images/scans/:id (για άλλες πλατφόρμες).
+    Με το χέρι: node src/malware.js [--force] <image>.
+
+Ο κανόνας (compliance-engine/src/rules/a-8-7-malware.js), στο /evaluate:
+    A87-1 (block) για κάθε container και init container: ο server βρίσκει το digest του image στο containerd και το
+        τελευταίο οριστικό αποτέλεσμα του ΙΔΙΟΥ digest.
+        CLEAN και όχι παλαιότερο από max_age_days → PASS, με evidence: scan_id, SHA-256 του image-logs, digest, ηλικία,
+                                                 έκδοση ClamAV, βάση (daily)
+        INFECTED        → BLOCK, με τα αρχεία και τις υπογραφές
+        NOT_SCANNED     → BLOCK (και όταν σαρώθηκε μόνο παλαιότερο build· γράφει πώς σαρώνεται)
+        UNKNOWN_IMAGE   → BLOCK (το image δεν βρίσκεται στον κόμβο ή το ctr δεν απαντά: δεν επαληθεύεται)
+        SCAN_OUTDATED   → BLOCK (καθαρό αλλά παλαιότερο από max_age_days)
+        Μια αποτυχημένη σάρωση (ERROR) δεν σβήνει προηγούμενο αποτέλεσμα· αν δεν υπάρχει άλλο, γράφεται στην αιτία.
+    Δεν διορθώνει τίποτα (ένα μολυσμένο image δεν «διορθώνεται» στο manifest).
+Παράμετροι (στήλη «Τιμή», migration 009): max_age_days=30 (ακέραιος 1-365· άκυρο → BLOCK). Οι υπογραφές του ClamAV
+    ανανεώνονται καθημερινά· ένα image καθαρό πριν από μήνες μπορεί σήμερα να αναγνωρίζεται.
+
+Τι αλλάζει
+    compliance-engine/src/malware.js (νέο)                σάρωση, CLI, κλείδωμα, mount/unmount
+    compliance-engine/src/rules/a-8-7-malware.js (νέο)    ο κανόνας
+    compliance-engine/src/rules/index.js                  μία γραμμή· ruleset 0.7.0
+    compliance-engine/src/engine.js                       imageScans στο evaluate· "evidence" ανά έλεγχο στο report
+    compliance-engine/src/server.js                       POST /images/scan, GET /images/scans/:id· lookup πριν το evaluate
+    compliance-engine/src/store.js                        image-logs (data/images/), αναζήτηση ανά image/digest
+    compliance-engine/src/config.js, .env.example         MALWARE_*, CTR, CONTAINERD_NAMESPACE
+    compliance-engine/src/cluster.js                      εξάγει το scanNamespaceManifest (ίδιο namespace με το kube-bench)
+    compliance-engine/test/malware.test.js (νέο)          22 tests· 6 υπάρχοντα: έκδοση και πλήθος ελέγχων
+    compliance-engine/about.md, integration-instructions.md (3.3), examples/sample-report.json
+    database/migrations/009_a87_malware.sql               A.8.7 ON στα 3 profiles, max_age_days=30
+    deploy.sh                                             βήμα 5b
+    manager/workstations.js                               ΜΟΝΟ το μήνυμα του Step 1 στο log (καμία λογική)
+    README.md, INSTALL.md                                 βήμα 7 του deploy, health, πρόβλημα/λύση
+    engine 0.8.0, ruleset 0.7.0.
+
+Αποτέλεσμα στο σημερινό manifest
+    ON με καθαρή σάρωση: A.8.7 COMPLIANT, A87-1 PASS· όλοι οι κανόνες ON: 20 έλεγχοι, 13 PASS, 7 REMEDIATED, ALLOW.
+    ON χωρίς σάρωση ή μολυσμένο: DENY, τίποτα στο Kubernetes (όπως κάθε BLOCK).
+    OFF: VIOLATION_NOT_ENFORCED αν το image δεν είναι καθαρό, το deploy γίνεται, ο auditor το βλέπει.
+
+Δοκιμές
+    115 unit tests (93 + 22): κανονικοποίηση ονομάτων image, ανάγνωση του ctr images ls, ανάγνωση της εξόδου του Job
+    (καθαρό, μολυσμένο σε 2ο image, έκδοση και βάση), Job (όριο μνήμης, readOnly mounts, χωρίς token, εντολή), ολόκληρη η
+    σάρωση με ψεύτικο ctr/kubectl (CLEAN, mount χωρίς --rw, unmount --rm, φάκελοι και κλείδωμα καθαρίζουν, Job σβήνεται),
+    INFECTED, exit 137 και exit 2 → ERROR (ποτέ CLEAN), λίγη μνήμη → FAILED χωρίς mount/Job, image που λείπει → ERROR μόνο
+    αυτό, κλείδωμα (δεύτερη σάρωση αρνείται, νεκρό κλείδωμα ξαναπαίρνεται), αποθήκευση (τελευταίο οριστικό ανά digest, ERROR
+    δεν κρύβει CLEAN, log), επιλογή για σάρωση (ίδιο digest < 24h παραλείπεται, force), κανόνας (PASS με evidence, INFECTED,
+    NOT_SCANNED με άλλο build, UNKNOWN_IMAGE, SCAN_OUTDATED και max_age_days=60, άκυρη παράμετρος, OFF, init containers),
+    API (DENY πριν τη σάρωση → POST /images/scan → SHA-256 → δεύτερη κλήση skipped → ALLOW με evidence της σάρωσης).
+    Integration (embedded PostgreSQL + Manager): ΔΕΝ ξανάτρεξε· τα εργαλεία του scratchpad χάθηκαν (νέα συνεδρία). Ο Manager
+    δεν άλλαξε λογικά (μόνο ένα μήνυμα log)· το migration 009 είναι ίδιου σχήματος με τα 004-008.
+
+Δοκιμή στο VM (εκκρεμεί, μετά το push)
+    1. Στο log του deploy (GitHub Actions ή bash deploy.sh):
+         === A.8.7: malware scan of the workstation images (ClamAV) ===
+         [MALWARE] workstation-profile:developer: CLEAN sha256:… (και για τα άλλα 2)
+         [MALWARE] scan <id> COMPLETED sha256=… db=daily <αριθμός>
+       Πρώτη φορά: κατεβαίνει το clamav/clamav:1.5.5 και η σάρωση κρατά λεπτά.
+       curl -s http://localhost:5100/health → "engine":"0.8.0", "rules":[…,"A.8.7"]
+       pm2 logs manager → [MIGRATE] Applied 009_a87_malware.sql· Policy Checklist → A.8.7 ON, «Τιμή» max_age_days=30
+    2. Στο VM, όσο τρέχει η σάρωση (ή αμέσως μετά): free -h· kubectl get pods -n compliance-system· μετά το τέλος:
+         mount | grep malware/mnt → τίποτα· ls ~/thesis-workstations/compliance-engine/data/malware/mnt → άδειο
+         ls ~/thesis-workstations/compliance-engine/data/images/ → ένα αρχείο ανά σάρωση
+    3. Δεύτερο deploy (ή node src/malware.js workstation-profile:developer): "… CLEAN (scan …, same digest, < 24h) — skipped"
+    4. Νέο workstation Software Developer (όλοι ON): ανοίγει· workspace-logs: A.8.7 COMPLIANT, A87-1 PASS, evidence με
+       scan_id, digest, scanner ClamAV 1.5.5/…· 20 έλεγχοι, 13 PASS, 7 REMEDIATED.
+    5. Μολυσμένο image (EICAR: ακίνδυνο αρχείο δοκιμής που κάθε antivirus αναγνωρίζει), στο VM:
+         mkdir -p /tmp/eicar-test && cd /tmp/eicar-test
+         cat > Dockerfile <<'EOF'
+         FROM workstation-profile:developer
+         RUN printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/eicar.com
+         EOF
+         (οι γραμμές FROM, RUN και EOF γράφονται χωρίς κενά στην αρχή· τα δύο κομμάτια του EICAR τα ενώνει το shell)
+         sudo docker build -t workstation-profile:eicar-test . && sudo docker save workstation-profile:eicar-test | sudo k3s ctr -n k8s.io images import -
+         cd ~/thesis-workstations/compliance-engine && node src/malware.js workstation-profile:eicar-test
+           → INFECTED infected=1 (υπογραφή του EICAR, π.χ. Win.Test.EICAR_HDB-1, στο /tmp/eicar.com)
+         KEY=$(grep '^API_KEY=' .env | cut -d= -f2)
+         curl -s -X POST http://127.0.0.1:5100/evaluate -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+           -d '{"manifest":{"apiVersion":"v1","kind":"Pod","metadata":{"name":"eicar-test"},"spec":{"containers":[{"name":"c","image":"workstation-profile:eicar-test"}]}},"rules":[{"id":"A.8.7","enabled":true}]}'
+           → DENY· στο report (data/reports/<report_id>.json) A87-1 BLOCKED "Malware found in the image: 1 file(s): /tmp/eicar.com (…)"
+         Καθάρισμα: sudo k3s ctr -n k8s.io images rm docker.io/library/workstation-profile:eicar-test·
+                    sudo docker rmi workstation-profile:eicar-test
+    6. A.8.7 OFF, νέο workstation: ανοίγει· report DISABLED_NO_VIOLATIONS (το image είναι καθαρό). Μετά: ξανά ON.
+
+Κάλυψη
+    καλύπτεται     → μέρος του 10.1 (Subset): anti-malware σάρωση κάθε image πριν τρέξει, δεμένη με το digest, ON/OFF,
+                     αποδεικτικά· μέρος του 10.2: ενημέρωση υπογραφών (freshclam) σε κάθε σάρωση και ηλικία αποτελέσματος
+    μερικώς        → αρχεία > 100 MB (όριο του clamscan, --max-filesize) δεν σαρώνονται ολόκληρα· ανίχνευση μόνο με
+                     υπογραφές (όχι συμπεριφορά, 10.7)
+    δεν καλύπτεται → malware που ο χρήστης φέρνει ΜΕΣΑ στο workstation όσο τρέχει (git clone, pip, curl): χρειάζεται
+                     runtime έλεγχος (π.χ. Falco), μελλοντική εργασία· ευπάθειες (CVEs) → A.8.8 (Trivy)· «user awareness»
+                     του ISO (εκπαίδευση, διοικητικό μέτρο)
+    Μικρό κενό: ανάμεσα στον έλεγχο του digest και την εκκίνηση του Pod (δευτερόλεπτα) το tag θα μπορούσε να αλλάξει·
+    το κλείνει ένα admission webhook ή η αναφορά του image με digest.
+
+Πηγές
+    - ISO/IEC 27001:2022, Annex A.8.7
+    - NIST SP 800-190, Application Container Security Guide, §4.1.3 Embedded malware
+    - CIS Controls v8 mapping to ISO/IEC 27001:2022 (info/CIS-27001-Mapping): A.8.7 → 10.1, 10.2 (και 2.5, 9.7, 10.4, 10.6, 10.7, 14.2), Subset
+    - ClamAV documentation, Docker images: https://docs.clamav.net/manual/Installing/Docker.html (tags με βάση ιών, μνήμη
+      3-4 GiB για τον clamd, clamscan σε bind mount)
+    - containerd ctr: images mount / unmount
+
+    Διόρθωση στη «Δοκιμή του A.8.27 στο VM με 0.7.1» (30/11/2026 19:45): το «Άρα η εξήγηση δεν αρκεί» είναι βιαστικό. Δεν έχει
+    καταγραφεί αν το παλιό workstation-admin-7018 είχε τερματιστεί πριν από το νέο scan. Ανοιχτές μένουν δύο εξηγήσεις: (α) ένα
+    workstation παλαιότερο της 0.7.1 (με token) έτρεχε ακόμα, (β) το pod του kube-bench. Πρώτο βήμα της διερεύνησης:
+    kubectl get pods -A -o custom-columns=NS:.metadata.namespace,POD:.metadata.name,SA:.spec.serviceAccountName,AUTO:.spec.automountServiceAccountToken
+    (χωρίς workstations παλαιότερα της 0.7.1) και νέο scan. Έτσι γράφτηκε και στο 001-Draft (8.4).

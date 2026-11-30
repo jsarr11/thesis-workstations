@@ -126,9 +126,9 @@ test('ruleset lists A.8.31 with its two checks; all five rules together on the b
   const { report, manifest } = evaluate({ manifest: basePod(), rules });
   const described = report.ruleset.find((r) => r.id === 'A.8.31');
   assert.deepEqual(described.checks.map((c) => [c.id, c.remediation]), [['A831-1', 'auto'], ['A831-2', 'auto']]);
-  assert.equal(report.engine.ruleset_version, '0.6.0');
+  assert.equal(report.engine.ruleset_version, '0.7.0');
   assert.equal(report.decision, 'ALLOW');
-  assert.equal(report.summary.checks_total, 19, 'A.8.12 is off here but its three checks are still evaluated');
+  assert.equal(report.summary.checks_total, 20, 'A.8.12 and A.8.7 are off here but their checks are still evaluated');
   assert.equal(report.summary.passed, 12);
   assert.equal(report.summary.remediated, 6);
   assert.equal(manifest.metadata.namespace, 'workstations');
