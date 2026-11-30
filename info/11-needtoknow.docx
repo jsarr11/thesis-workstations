@@ -666,3 +666,18 @@ Fail-closed (τι σημαίνει και πού είναι):
     - Κανόνας: a-8-31-environment-separation.js· workload.js (getPodMetadata)· engine.js (περνά και το manifest).
     - Tests: environment-separation.test.js (11). Σύνολο 66/66. Integration 114/114.
     - Migration 007. Έκδοση 0.5.0.
+
+
+5.9 Η δοκιμή στο VM (30/11/2026 15:56): ο A.8.31 ΟΛΟΚΛΗΡΩΘΗΚΕ
+    - ON (workstation-admin-1608): το Pod είναι στο workstations με label environment=development· τίποτα στο default.
+      Report REMEDIATED: A831-1 null → "workstations", A831-2 null → "development".
+    - OFF (workstation-admin-7765): ίδιο namespace (workstations), αλλά ΧΩΡΙΣ label environment. Report
+      DISABLED_VIOLATIONS_FOUND, 2 VIOLATION_NOT_ENFORCED.
+    - Αν ρωτήσουν "αφού με OFF μπήκε πάλι στο workstations, τι κάνει ο κανόνας;" → το namespace το δίνει ο Manager· ο
+      κανόνας: (1) γράφει το namespace μέσα στο manifest και στο report (αποδεικτικό), (2) βάζει το label που θα
+      χρησιμοποιήσουν NetworkPolicies/quotas, (3) μπλοκάρει όποιο manifest ζητήσει default ή namespace του συστήματος.
+      Το (3) φάνηκε με το curl: Pod στο default → DENY, A.8.31 BLOCKED.
+    - Αν ρωτήσουν "γιατί στο curl οι άλλοι κανόνες είναι OFF;" → στο αίτημα έστειλα μόνο τον A.8.31· ό,τι δεν στέλνεται
+      θεωρείται OFF (καταγράφεται όμως στο report ως DISABLED_VIOLATIONS_FOUND, δεν κρύβεται).
+    - Αν ρωτήσουν "γιατί subject.namespace = null;" → είναι το namespace του manifest όπως ήρθε (ο Manager δεν το βάζει)·
+      το πραγματικό φαίνεται στο context.namespace και στο after του A831-1.

@@ -418,3 +418,11 @@ Admin dashboard
 ☐ Commit και merge (μετά από έγκριση), push από τον χρήστη
 ☐ Δοκιμή στο VM (10-Rules-Application, A.8.31 «Δοκιμή στο VM», βήματα 1–4)
 ☐ Screenshots A.8.31: Policy Checklist με τις τιμές· kubectl jsonpath με namespace/labels· curl στο engine → DENY
+
+
+Ενημέρωση 30/11/2026 15:56: A.8.31 στο VM (08-workflow, Step 49)
+☑ Δοκιμή στο VM: ON (1608: workstations + environment=development), OFF (7765: χωρίς label), curl default → DENY/BLOCKED
+☑ Αποτελέσματα στα 10, 11 και 001-Draft
+☑ ΚΑΝΟΝΑΣ A.8.31: μένουν μόνο τα screenshots
+☐ Ξανά ON ο A.8.31 στο Software Developer (αν δεν έγινε)
+☐ Screenshots A.8.31: Policy Checklist με τις τιμές· kubectl jsonpath 1608/7765· curl στο engine → DENY
