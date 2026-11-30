@@ -364,3 +364,19 @@ Admin dashboard
 ☐ Το παλιό integration harness (61 έλεγχοι, με kube-bench) χάθηκε· το νέο (62) δεν προσομοιώνει το kube-bench
 ☐ Ασφάλεια: οι κωδικοί του VM/Proxmox/PostgreSQL υπάρχουν στο παλιό git history (δημόσιο repo) → αλλαγή τους
 ☐ Μετά: σχετική διπλωματική του επιβλέποντα και ενότητα για τη χρήση AI (σχόλια του επιβλέποντα)
+
+
+Ενημέρωση 30/11/2026 12:59: A.8.2 στο VM (08-workflow, Step 45)
+☑ Push και deploy (engine 0.3.0, migration 005)
+☑ Δοκιμή στο VM: ON (7640), OFF (7050), A.8.2 ON + A.8.9 OFF (5340), PSA SYS_ADMIN και privileged. Όλα όπως αναμενόταν.
+☑ Εύρημα: με A.8.2 ON το sudo αποτυγχάνει ακόμη και με A.8.9 OFF ("unable to change to root gid")
+☑ Αποτελέσματα στα 10, 11 και 001-Draft (περιλήψεις, Table 5.4, 5.7, 8.1, 8.2, Table 8.8, 9.1, 9.2, 9.5)
+☑ ΚΑΝΟΝΑΣ A.8.2: μένουν ΜΟΝΟ τα screenshots
+☐ Screenshots A.8.2 (S26–S30, τα workstations λήγουν σε 10 ώρες· αν χαθούν, ίδιες εντολές με νέο workstation):
+    S26 Policy Checklist, Software Developer: A.8.9, A.8.28, A.8.2 με τους διακόπτες
+    S27 terminal workstation-admin-7640: grep Cap /proc/self/status → όλα 0
+    S28 VM: kubectl get pod workstation-admin-7640 … jsonpath → drop ["ALL"]
+    S29 VM: kubectl run cap-test / priv-test → Forbidden (baseline)
+    S30 terminal workstation-admin-5340: sudo whoami → "unable to change to root gid"
+☐ Στο Word: Ctrl+A και F9 για να ανανεωθούν τα περιεχόμενα του 001-Draft
+☐ Επόμενο: σχετική διπλωματική και χρήση AI (σχόλια επιβλέποντα), απόφαση για seccomp/restricted, επόμενος κανόνας
