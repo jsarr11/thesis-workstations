@@ -362,7 +362,7 @@ async function deployWorkstation(workstationId, publicHost) {
   let k8sObjectsCreated = false;
 
   try {
-    console.log(`[LOG] Step 1: Image Validation (${imageTag}) — not implemented yet`);
+    console.log(`[LOG] Step 1: Image Validation (${imageTag}) — malware scan result checked by the Compliance Engine (A.8.7)`);
 
     console.log('[LOG] Step 2: Manifest Generation (baseline + connection token) → Compliance Engine');
     const token = crypto.randomBytes(24).toString('base64url');

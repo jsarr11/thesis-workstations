@@ -320,7 +320,8 @@ bash deploy.sh
 4. ξεκινά τον Manager με PM2 (`manager`). Λίγο μετά την εκκίνηση τρέχει και ο πρώτος έλεγχος του cluster (kube-bench). Την πρώτη φορά κατεβαίνει το image `aquasec/kube-bench`, οπότε χρειάζεται ίντερνετ
 5. **χτίζει** τα 4 images (base, developer, data-analyst, devops). Αυτό διαρκεί **15–30 λεπτά** την πρώτη φορά.
 6. τα **εισάγει** στο k3s
-7. ελέγχει ότι ο Manager απαντά (health check)
+7. τα **σαρώνει για malware** με ClamAV (κανόνας A.8.7). Την πρώτη φορά κατεβαίνει το image `clamav/clamav` (περίπου 400 MB) και η σάρωση κρατά λίγα λεπτά. Μετά σαρώνονται ξανά μόνο όσα images άλλαξαν ή έχουν αποτέλεσμα παλαιότερο από 24 ώρες
+8. ελέγχει ότι ο Manager απαντά (health check)
 
 Στο τέλος πρέπει να δεις:
 ```
@@ -343,7 +344,7 @@ systemctl is-enabled pm2-$USER          # πρέπει: enabled
 ### 9.2 Έλεγχος
 ```bash
 pm2 status                                                 # manager & compliance-engine: online
-curl -s http://localhost:5100/health                       # {"status":"UP",...,"rules":["A.8.9","A.8.28","A.8.2","A.8.6","A.8.31","A.8.12"]}
+curl -s http://localhost:5100/health                       # {"status":"UP",...,"rules":["A.8.9","A.8.28","A.8.2","A.8.6","A.8.31","A.8.12","A.8.7"]}
 curl -s http://localhost:5000/api/health                   # {"status":"UP",...}
 sudo k3s ctr -n k8s.io images ls -q | grep workstation     # 3 images
 df -h /                                                    # κάτω από 80%
@@ -482,6 +483,7 @@ pm2 logs manager                # τα logs του Manager ([LOG] Step 1..5); Ct
 | Κάθε νέο workstation βγαίνει «⚠️ Απέτυχε» και στο Audit Trail υπάρχει `COMPLIANCE-ENGINE` / `FAILED` | το Compliance Engine δεν τρέχει ή το API key διαφέρει (fail-closed: χωρίς έλεγχο δεν γίνεται deploy) | `pm2 status`, `pm2 logs compliance-engine`, `curl -s http://localhost:5100/health`. Το `COMPLIANCE_ENGINE_API_KEY` του `manager/.env` πρέπει να είναι ίδιο με το `API_KEY` του `compliance-engine/.env`· μετά `bash deploy.sh` |
 | Το deploy σταματά με «Υπάρχουν ακόμα N workstation Pods στο namespace 'default'» | πρώτο deploy μετά τη μεταφορά των workstations στο namespace `workstations` | τερμάτισε τα workstations από το `/admin` (ή `kubectl delete pods,svc,secrets -l managed-by=thesis-manager -n default`) και ξανά `bash deploy.sh` (ή Re-run στο GitHub Actions) |
 | Στο Audit Trail `CLUSTER / CIS-SCAN` με status `FAILED` | το kube-bench δεν έτρεξε (π.χ. δεν κατέβηκε το image, χωρίς ίντερνετ) | κατέβασε το 📄 cluster-logs (γράφει το σφάλμα), `kubectl get pods -n compliance-system`, `pm2 logs compliance-engine` |
+| Workstation «⚠️ Απέτυχε» και στο workspace-logs ο έλεγχος `A87-1` είναι `BLOCKED` | το image δεν έχει καθαρή σάρωση για malware (δεν σαρώθηκε, άλλαξε, απέτυχε η σάρωση ή βρέθηκε malware) | η αιτία είναι στο `reason` του ελέγχου. Σάρωση με το χέρι: `cd ~/thesis-workstations/compliance-engine && node src/malware.js workstation-profile:developer` (με `--force` για νέα σάρωση). Αν γράφει «Not enough free memory», κλείσε workstations ή δώσε περισσότερη RAM στο VM |
 | Workstation «⚠️ Απέτυχε» με «Μπλοκαρίστηκε από τον έλεγχο συμμόρφωσης» | παράβαση που δεν διορθώνεται αυτόματα (π.χ. hostPath) | ο admin κατεβάζει το 📄 workspace-logs (καρτέλα Workstations ή Audit Trail, γραμμή `COMPLIANCE-GATE`): γράφει ποιος έλεγχος (CIS) απέτυχε και γιατί |
 | Το VS Code δεν ανοίγει με το link | το link άνοιξε χωρίς το `tkn=` ή το workstation έληξε | άνοιξέ το ξανά από το portal («Τα workstations μου») |
 | «Forbidden» σε ένα VS Code όταν είναι ανοιχτά δύο workstations | workstation παλαιότερο του Step 24: όλα μοιράζονταν το ίδιο cookie token στην ίδια IP | άνοιξέ το ξανά από το link του portal. Τα νέα workstations τρέχουν σε δικό τους path (`/<όνομα-pod>/`) και δεν συγκρούονται |

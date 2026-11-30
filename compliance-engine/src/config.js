@@ -42,6 +42,19 @@ function loadConfig(env = process.env, envFile = path.join(ENGINE_DIR, '.env')) 
       nodeCheck: (values.CLUSTER_NODE_CHECK || 'true') !== 'false',
       journalctl: values.JOURNALCTL || 'journalctl',
     },
+    // A.8.7: σάρωση των images με ClamAV (src/malware.js)
+    malware: {
+      image: values.MALWARE_SCANNER_IMAGE || 'docker.io/clamav/clamav:1.5.5',
+      ctr: values.CTR || 'sudo -n k3s ctr',               // containerd του k3s (το image ανοίγει μόνο για ανάγνωση)
+      containerdNamespace: values.CONTAINERD_NAMESPACE || 'k8s.io',
+      memoryRequest: values.MALWARE_MEMORY_REQUEST || '1Gi',
+      memoryLimit: values.MALWARE_MEMORY_LIMIT || '2Gi',
+      minAvailableMb: Number.parseInt(values.MALWARE_MIN_AVAILABLE_MB || '1536', 10),
+      minFreeDiskMb: Number.parseInt(values.MALWARE_MIN_FREE_DISK_MB || '1024', 10),
+      timeoutSeconds: Number.parseInt(values.MALWARE_SCAN_TIMEOUT_SECONDS || '3600', 10),
+      rescanHours: Number.parseFloat(values.MALWARE_RESCAN_HOURS || '24'),
+      freshclam: (values.MALWARE_FRESHCLAM || 'true') !== 'false',
+    },
   };
   if (config.apiKey.length < 32) {
     throw new Error('API_KEY is missing or shorter than 32 characters (see compliance-engine/.env.example)');

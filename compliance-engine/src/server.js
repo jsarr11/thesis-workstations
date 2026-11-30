@@ -6,13 +6,16 @@
 //   POST /cluster/scan  επανεξέταση του cluster (kube-bench + PSA)     (API key)
 //   GET  /cluster/latest           σύνοψη του τελευταίου scan          (API key)
 //   GET  /cluster/reports/:id      το αποθηκευμένο cluster-logs        (API key)
+//   POST /images/scan   A.8.7: σάρωση images για malware (ClamAV)    (API key)
+//   GET  /images/scans/:id         το αποθηκευμένο image-logs          (API key)
 const http = require('http');
 const crypto = require('crypto');
 const { loadConfig } = require('./config');
 const { evaluate } = require('./engine');
 const { createStore } = require('./store');
 const { createCluster } = require('./cluster');
-const { UnsupportedManifestError } = require('./workload');
+const { createMalwareScanner, imagesToScan, ScanBusyError } = require('./malware');
+const { UnsupportedManifestError, getPodSpec, allContainers } = require('./workload');
 const { RULES, RULESET_VERSION, describeRule } = require('./rules');
 const { version: ENGINE_VERSION } = require('../package.json');
 
@@ -79,10 +82,38 @@ const clusterSummary = (report, sha) => ({
   ...(report.error ? { error: report.error } : {}),
 });
 
-function createServer(config, { cluster } = {}) {
+const DEFAULT_MALWARE = {
+  image: 'docker.io/clamav/clamav:1.5.5', ctr: 'sudo -n k3s ctr', containerdNamespace: 'k8s.io', memoryRequest: '1Gi',
+  memoryLimit: '2Gi', minAvailableMb: 1536, minFreeDiskMb: 1024, timeoutSeconds: 3600, rescanHours: 24, freshclam: true,
+};
+
+// Τα images όλων των containers του manifest (για τον A.8.7). Άκυρο manifest: κανένα (το απορρίπτει το evaluate).
+function manifestImages(manifest) {
+  try {
+    return [...new Set(allContainers(getPodSpec(manifest)).map(({ container }) => container.image).filter(Boolean))];
+  } catch (_) {
+    return [];
+  }
+}
+
+function createServer(config, { cluster, malware } = {}) {
   const store = createStore(config.dataDir);
-  const clusterReviewer = cluster || createCluster({ ...DEFAULT_CLUSTER, ...(config.cluster || {}) });
+  const clusterConfig = { ...DEFAULT_CLUSTER, ...(config.cluster || {}) };
+  const clusterReviewer = cluster || createCluster(clusterConfig);
+  const scanner = malware || createMalwareScanner({ dataDir: config.dataDir, cluster: clusterConfig, malware: { ...DEFAULT_MALWARE, ...(config.malware || {}) } });
+  const rescanHours = (config.malware && config.malware.rescanHours) || DEFAULT_MALWARE.rescanHours;
   let scanRunning = false;
+
+  // A.8.7: το digest και το τελευταίο αποτέλεσμα σάρωσης κάθε image. Σε λάθος, κάθε image το γράφει ως αιτία.
+  async function imageScansFor(manifest) {
+    const images = manifestImages(manifest);
+    if (images.length === 0) return {};
+    try {
+      return await scanner.lookup(images, store);
+    } catch (err) {
+      return Object.fromEntries(images.map((image) => [image, { image, ref: null, digest: null, error: err.message }]));
+    }
+  }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -110,6 +141,7 @@ function createServer(config, { cluster } = {}) {
           rules: body.rules || [],
           context: body.context || {},
           clusterReview: store.latestClusterReport(),
+          imageScans: await imageScansFor(body.manifest),
         });
       } catch (err) {
         if (err instanceof UnsupportedManifestError) throw new HttpError(422, err.message);
@@ -147,6 +179,46 @@ function createServer(config, { cluster } = {}) {
       } finally {
         scanRunning = false;
       }
+    }
+
+    // ---------- A.8.7: σάρωση images για malware ----------
+    // { images: ["workstation-profile:developer", ...], force?: bool, trigger?, requested_by? }. Σαρώνονται μόνο όσα
+    // δεν έχουν πρόσφατο αποτέλεσμα του ίδιου digest (εκτός αν force). Διαρκεί λεπτά: ο καλών χρειάζεται μεγάλο timeout.
+    if (req.method === 'POST' && url.pathname === '/images/scan') {
+      const body = await readJsonBody(req);
+      if (!Array.isArray(body.images) || body.images.length === 0 || body.images.some((i) => typeof i !== 'string' || !i.trim())) {
+        throw new HttpError(400, 'Field "images" must be a non-empty array of image references');
+      }
+      const trigger = ['MANUAL', 'SCHEDULED', 'DEPLOY'].includes(body.trigger) ? body.trigger : 'MANUAL';
+      const { scan, skipped } = await imagesToScan(scanner, store, body.images, { rescanHours, force: body.force === true });
+      if (scan.length === 0) return sendJson(res, 200, { scan_id: null, skipped });
+      let report;
+      try {
+        report = await scanner.scanImages(scan, { trigger, requested_by: body.requested_by ? String(body.requested_by) : null });
+      } catch (err) {
+        if (err instanceof ScanBusyError) throw new HttpError(409, err.message);
+        throw err;
+      }
+      const sha = store.saveImageScan(report);
+      console.log(`[ENGINE] Malware scan ${report.status} (${trigger}) scan=${report.scan_id} clean=${report.summary.clean} `
+        + `infected=${report.summary.infected} error=${report.summary.error}${report.error ? ` error=${report.error}` : ''}`);
+      return sendJson(res, 200, {
+        scan_id: report.scan_id,
+        report_sha256: sha,
+        status: report.status,
+        ...(report.error ? { error: report.error } : {}),
+        summary: report.summary,
+        images: report.images.map((r) => ({ image: r.image, digest: r.digest, status: r.status, ...(r.reason ? { reason: r.reason } : {}) })),
+        skipped,
+      });
+    }
+
+    const imageScanMatch = url.pathname.match(/^\/images\/scans\/([^/]+)$/);
+    if (req.method === 'GET' && imageScanMatch) {
+      const data = store.readImageScan(imageScanMatch[1]);
+      if (!data) throw new HttpError(404, 'Malware scan report not found');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+      return res.end(data);
     }
 
     if (req.method === 'GET' && url.pathname === '/cluster/latest') {
