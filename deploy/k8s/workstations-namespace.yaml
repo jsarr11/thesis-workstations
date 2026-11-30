@@ -1,7 +1,8 @@
 # Namespace των workstations με Pod Security Admission (ISO 27001 A.8.9, δεύτερη γραμμή άμυνας).
 # Το k3s απορρίπτει μόνο του κάθε Pod που παραβιάζει το επίπεδο "baseline" (hostPID, hostIPC, hostNetwork,
 # privileged, hostPath, hostPort), ακόμα κι αν παρακαμφθεί η πλατφόρμα (π.χ. με kubectl apply).
-# warn/audit "restricted": μόνο προειδοποίηση· το enforce ανεβαίνει σε restricted όταν υλοποιηθούν οι A.8.28 και A.8.2.
+# warn/audit "restricted": μόνο προειδοποίηση. Οι A.8.9, A.8.28 και A.8.2 καλύπτουν πλέον το restricted εκτός από το
+# seccompProfile (CIS 5.7.2)· το enforce ανεβαίνει σε restricted σε ξεχωριστό βήμα, αφού καλυφθεί και αυτό.
 # Εφαρμόζεται από το deploy.sh.
 apiVersion: v1
 kind: Namespace

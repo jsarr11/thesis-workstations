@@ -129,5 +129,5 @@ test('ruleset lists A.8.28 with its two checks', () => {
   const described = report.ruleset.find((r) => r.id === 'A.8.28');
   assert.equal(described.iso.control, 'A.8.28');
   assert.deepEqual(described.checks.map((c) => [c.id, c.remediation]), [['CIS-5.2.7a', 'auto'], ['CIS-5.2.7b', 'block']]);
-  assert.equal(report.engine.ruleset_version, '0.2.0');
+  assert.equal(report.engine.ruleset_version, '0.3.0');
 });

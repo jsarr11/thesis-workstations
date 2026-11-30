@@ -380,3 +380,118 @@ Fail-closed (τι σημαίνει και πού είναι):
       → Η απάντηση στην ερώτηση 2.7: ο A.8.28 μόνος του δεν φτάνει, χρειάζεται και ο A.8.9.
     - Αν ρωτήσουν "πώς ξέρεις ότι δούλεψε;": τρία πράγματα, το jsonpath του Pod, το report με before/after
       και το σφάλμα του kubelet στο busybox.
+
+
+
+
+====================================================================
+3. A.8.2 Privileged access rights  (κώδικας και tests έτοιμα, 30/11/2026· εκκρεμεί η δοκιμή στο VM)
+====================================================================
+
+3.1 Τι ζητάει το ISO, με απλά λόγια
+    "Τα δικαιώματα διαχειριστή να δίνονται περιορισμένα και ελεγχόμενα."
+    Είναι ευρύ (λογαριασμοί admin, MFA, ρόλοι). Εμείς κάνουμε ΕΝΑ κομμάτι που μετριέται και επιβάλλεται αυτόματα:
+    κανένα workstation δεν παίρνει προνόμια του πυρήνα του Linux (capabilities) και κανένα δεν είναι privileged.
+    Ελάχιστο δικαίωμα ξανά: το VS Code δεν χρειάζεται κανένα από αυτά.
+
+3.2 Από το ISO στο CIS
+    - Επίσημο mapping (CIS Controls v8 → ISO 27001:2022): A.8.2 → 4.7, 5.4, 6.5, 6.8, 12.8, όλα "Subset".
+      Αφορούν λογαριασμούς διαχειριστών, MFA, ρόλους και ξεχωριστούς υπολογιστές για διαχείριση.
+    - Τα CIS Kubernetes 5.2.2, 5.2.8, 5.2.9, 5.2.10 δεν αναφέρονται εκεί ονομαστικά. Τα βάλαμε στον A.8.2 εμείς
+      (απόφαση σχεδιασμού από την αρχική ανάλυση, Tier 2 #11). Αν ρωτήσουν, το λέω ευθέως, όπως και στον A.8.28.
+    - Τα 5.2.2, 5.2.8–5.2.10 ανήκουν μόνο εδώ, όχι στον A.8.9, ώστε ο ίδιος έλεγχος να μη μετρά δύο φορές.
+
+3.3 Ο μηχανισμός (αυτό να το ξέρω καλά)
+    - Παλιά στο Linux ο root μπορούσε τα πάντα και οι άλλοι τίποτα. Σήμερα η δύναμη του root είναι σπασμένη σε
+      κομμάτια, τα capabilities (περίπου 40). Παραδείγματα:
+        CHOWN      αλλαγή ιδιοκτήτη αρχείων
+        SETUID     αλλαγή χρήστη (το χρειάζεται το sudo)
+        NET_RAW    "ωμά" πακέτα δικτύου (ping, αλλά και πλαστά πακέτα στο δίκτυο των Pods)
+        SYS_ADMIN  σχεδόν τα πάντα (mount κ.λπ.)
+    - Κάθε container έχει ένα "ταβάνι" (bounding set): τα capabilities που μπορεί ΠΟΤΕ να έχει μια διεργασία μέσα του.
+      Χωρίς ρύθμιση, το containerd βάζει ένα προεπιλεγμένο σύνολο (CHOWN, DAC_OVERRIDE, SETUID, SETGID, NET_RAW, KILL κ.ά.).
+    - Ο χρήστης 1000 δεν τα χρησιμοποιεί κανονικά. Τα παίρνει όμως όποια διεργασία γίνει root (sudo, αρχείο setuid).
+    - capabilities.drop: ["ALL"] → το ταβάνι γίνεται μηδέν. Ακόμη και ο root μέσα στο container δεν έχει κανένα
+      προνόμιο του πυρήνα. Αυτό το ελέγχει ο ίδιος ο πυρήνας, όχι το engine.
+    - Πώς το βλέπω: grep Cap /proc/self/status → CapBnd: 0000000000000000 = κανένα capability.
+    - privileged: true = όλα τα capabilities + πρόσβαση στις συσκευές του host. Πρακτικά root στον host.
+
+3.4 Οι τέσσερις έλεγχοι στον κώδικα (compliance-engine/src/rules/a-8-2-privileged-access.js)
+    CIS-5.2.10 (remediation: auto)
+        - Για κάθε container και init container: υπάρχει "ALL" στο capabilities.drop;
+        - Όχι → διόρθωση σε drop: ["ALL"]. Άλλα drop (π.χ. NET_RAW) αντικαθίστανται, γιατί το ALL τα περιέχει.
+        - Ακριβώς "ALL" (κεφαλαία), όπως το ελέγχει και το Pod Security "restricted". Το "all" διορθώνεται.
+        - Γιατί διόρθωση: το drop ALL δεν αλλάζει τι κάνει το workstation (δεν χρειάζεται capabilities).
+    CIS-5.2.2 (remediation: block)
+        - privileged: true σε container → BLOCKED. Ρητή επιλογή, δεν την αλλάζουμε σιωπηλά (ίδια λογική με το
+          runAsNonRoot: false του A.8.28). Η αρχική ανάλυση έλεγε "αλλαγή σε false"· το αλλάξαμε για συνέπεια.
+    CIS-5.2.8 (remediation: block)
+        - NET_RAW (ή ALL) στο capabilities.add → BLOCKED.
+        - Το προεπιλεγμένο NET_RAW (χωρίς add) το βγάζει ήδη το drop ALL του 5.2.10. Το 5.2.8 πιάνει μόνο τη ρητή προσθήκη.
+    CIS-5.2.9 (remediation: block)
+        - Οποιοδήποτε άλλο capability στο add → BLOCKED. Εξαίρεση: NET_BIND_SERVICE (θύρες κάτω από 1024), που το
+          επιτρέπει και το "restricted".
+        - Το "ALL" στο add πιάνεται και από τα δύο (5.2.8 και 5.2.9), γιατί δίνει και το NET_RAW και τα άλλα.
+    - Τα ονόματα αναγνωρίζονται με ή χωρίς CAP_ και με πεζά (CAP_NET_RAW = net_raw = NET_RAW).
+
+3.5 Τι γίνεται στο δικό μας workstation
+    - Το baseline manifest του Manager δεν έχει capabilities → 5.2.10 REMEDIATED, τα άλλα τρία PASS.
+    - Με τους τρεις κανόνες ON, το container φεύγει με:
+        securityContext = { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+      και το Pod με { runAsNonRoot: true }. Report: 12 έλεγχοι, 9 PASS, 3 REMEDIATED.
+    - Με τον κανόνα OFF: ο χρήστης είναι πάλι 1000 και όλα δουλεύουν ίδια. Η διαφορά φαίνεται μόνο αν κάποιος γίνει
+      root: τότε έχει το προεπιλεγμένο σύνολο capabilities. Με ON έχει μηδέν.
+
+3.6 Η σχέση με τους A.8.9 και A.8.28 (πολύ πιθανή ερώτηση)
+    - A.8.28: το container ΞΕΚΙΝΑ ως μη-root.
+    - A.8.9 (5.2.6): η διεργασία δεν μπορεί να ΓΙΝΕΙ root (no_new_privs, το sudo αποτυγχάνει).
+    - A.8.2 (5.2.10): ακόμη κι αν γίνει root, δεν έχει ΚΑΝΕΝΑ προνόμιο του πυρήνα.
+    - Τρία ανεξάρτητα επίπεδα. Αν σπάσει το ένα (π.χ. ένα bug στο no_new_privs ή ένα image με USER root), μένουν τα άλλα.
+    - A.8.2 ON + A.8.9 OFF: το sudo δεν το σταματά το no_new_privs. Περιμένουμε ότι είτε αποτυγχάνει (για να αλλάξει
+      χρήστη το sudo χρειάζεται SETUID/SETGID, που δεν υπάρχουν) είτε δίνει root χωρίς capabilities.
+      Αυτό θα το δείξει η δοκιμή στο VM· να μην το πω ως γεγονός πριν τη δοκιμή.
+
+3.7 Δεύτερη γραμμή άμυνας (PSA) για τον A.8.2
+    - Το namespace workstations έχει enforce: baseline. Το baseline απορρίπτει ΗΔΗ:
+        privileged: true
+        capabilities.add εκτός μιας μικρής λίστας (π.χ. SYS_ADMIN, NET_ADMIN, NET_RAW απορρίπτονται)
+    - Άρα αν κάποιος παρακάμψει την πλατφόρμα (kubectl apply), το cluster αρνείται τα ρητά προνόμια.
+    - Το baseline ΔΕΝ απαιτεί drop ALL. Αυτό το απαιτεί μόνο το restricted. Άρα το drop ALL το εξασφαλίζει μόνο το engine.
+    - Γιατί δεν βάλαμε restricted: θέλει και seccompProfile: RuntimeDefault (CIS 5.7.2), που δεν το καλύπτει κανένας
+      κανόνας ακόμα. Επίσης με restricted, αν ο admin κλείσει έναν κανόνα, το cluster θα απορρίπτει τα workstations.
+      Είναι απόφαση για ξεχωριστό βήμα. (Διόρθωση της 2.9: το seccomp ΔΕΝ ανήκει στον A.8.2.)
+
+3.8 Πού είναι τι
+    - Κανόνας: compliance-engine/src/rules/a-8-2-privileged-access.js, καταχώριση στο src/rules/index.js.
+    - Tests: compliance-engine/test/privileged-access.test.js (12 tests, όλες οι περιπτώσεις της 3.4).
+    - Migration: database/migrations/005_a82_privileged_access.sql (3 profiles, ON, ON CONFLICT DO NOTHING).
+    - Manager: ΚΑΜΙΑ αλλαγή. Τρίτος κανόνας με το ίδιο μοτίβο: 1 αρχείο + 1 γραμμή στο index + 1 migration.
+    - Έκδοση: engine 0.3.0, ruleset 0.3.0.
+    - Integration test: νέο harness (το παλιό χάθηκε μαζί με το scratchpad). Πραγματική PostgreSQL 15, πραγματικός
+      Manager και engine, ψεύτικο Kubernetes API που κρατά ό,τι του στέλνει ο Manager. 57 έλεγχοι PASS.
+      Ελέγχει ότι το checklist του admin δείχνει τον A.8.2, ότι στο Kubernetes φτάνει το drop ALL, τους συνδυασμούς
+      ON/OFF, την ακεραιότητα του report και το fail-closed.
+
+3.9 Τι ΔΕΝ καλύπτει (να το πω πριν με ρωτήσουν)
+    - MFA για τους admins (safeguard 6.5): το portal έχει μόνο κωδικό. Μελλοντική εργασία.
+    - RBAC στο Kubernetes για τα components (ο Manager και ο engine χρησιμοποιούν το kubeconfig του admin): κανόνας A.8.3.
+    - Το sudo NOPASSWD μένει στο image (hardening των images, μελλοντικά). Το εξουδετερώνουν ο A.8.9 και ο A.8.2.
+    - Seccomp (CIS 5.7.2): δεν ανήκει σε κανέναν κανόνα ακόμα.
+
+3.10 Πιθανές ερωτήσεις της επιτροπής (με σύντομη απάντηση)
+    - "Αφού ο χρήστης είναι 1000, τι σημασία έχουν τα capabilities;"
+      → Σημασία έχουν όταν κάποιος γίνει root (sudo, setuid, ευπάθεια). Το drop ALL κάνει τον root μέσα στο container
+        "άδειο". Άμυνα σε βάθος, μαζί με A.8.9 και A.8.28.
+    - "Γιατί δεν διορθώνετε το privileged σε false;"
+      → Κάποιος το ζήτησε ρητά· ίσως το workload το χρειάζεται. Αν το αλλάζαμε σιωπηλά, θα χαλούσε χωρίς εξήγηση.
+        Προτιμάμε DENY με αιτιολογία στο report. Ίδια αρχή με το runAsNonRoot: false.
+    - "Γιατί επιτρέπετε το NET_BIND_SERVICE;"
+      → Δίνει μόνο θύρες κάτω από 1024 (π.χ. 80). Το επιτρέπει και το επίπεδο restricted του Kubernetes.
+    - "Δεν το κάνει ήδη το Pod Security Admission;"
+      → Το baseline απορρίπτει privileged και επικίνδυνα add, αλλά ΔΕΝ βάζει drop ALL, δεν διορθώνει, δεν έχει ON/OFF
+        ανά profile και δεν γράφει αποδεικτικά ανά workstation. Τα δύο συνδυάζονται.
+    - "Πώς αποδεικνύετε ότι το container δεν έχει capabilities;"
+      → grep Cap /proc/self/status μέσα στο workstation (CapBnd μηδέν), το jsonpath του Pod και το report με before/after.
+
+3.11 Συμπλήρωση (30/11/2026 12:25)
+    - Integration test: 62 έλεγχοι PASS (προστέθηκε το λάθος API key → FAILED, τίποτα στο Kubernetes). Η 3.8 γράφει 57.
