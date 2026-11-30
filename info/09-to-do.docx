@@ -492,3 +492,16 @@ Admin dashboard
 ☐ Word: F9 στα περιεχόμενα (νέες ενότητες 6.4.6, 7.8.10)
 ☐ Screenshots A.8.7
 ☐ ΜΕΤΑ το Tier 1: επόμενος κανόνας (Tier 2: A.8.8 Trivy, ή A.8.20/A.8.22 NetworkPolicies)
+
+Ενημέρωση 30/11/2026 20:40: A.8.7 στο VM (08-workflow, Step 56)
+☑ Deploy 0.8.0: σάρωση 3 images CLEAN (26 λεπτά), skipped τη δεύτερη φορά, workstation-admin-8211 ALLOW με evidence
+☑ Αποτελέσματα στα 10, 11, 001-Draft (8.1, 5.7, 8.9, 9.1, 9.5, App II, περίληψη)
+☐ EICAR: μολυσμένο image → INFECTED και DENY (10, ενότητα 8, βήμα 5)
+☐ A.8.7 OFF → νέο workstation ανοίγει, report DISABLED_NO_VIOLATIONS· μετά ξανά ON (βήμα 6)
+☐ Μετά: [TODO] «infected image» στο 001-Draft
+
+Ενημέρωση: A.8.7 EICAR (08-workflow, Step 57)
+☑ EICAR image → INFECTED (scan e425ec8a-…)
+☑ ΚΑΝΟΝΑΣ A.8.7: ΟΛΟΚΛΗΡΩΘΗΚΕ· TIER 1 ΟΛΟΚΛΗΡΩΘΗΚΕ
+☐ Screenshots A.8.7· καθάρισμα του eicar-test image στο VM (εντολές στο 10, ενότητα 8)
+☐ Επόμενος κανόνας (Tier 2)

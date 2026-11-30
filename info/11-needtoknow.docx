@@ -888,3 +888,15 @@ Fail-closed (τι σημαίνει και πού είναι):
     compliance-engine/src/malware.js (σάρωση, CLI)· src/rules/a-8-7-malware.js (κανόνας)· src/server.js (/images/scan,
     lookup πριν το /evaluate)· src/store.js (image-logs στο data/images/)· deploy.sh βήμα 5b· migration 009·
     test/malware.test.js (22 tests). Ρυθμίσεις: MALWARE_* στο compliance-engine/.env.example.
+
+8.8 Η δοκιμή στο VM (30/11/2026): δουλεύει με καθαρά images
+    - Τα 3 images σαρώθηκαν καθαρά: 79.000 αρχεία, 2,68 GiB, 26 λεπτά, με 2,3 GB μνήμη ελεύθερη πριν. Το VM άντεξε.
+    - Η βάση ενημερώθηκε στην ώρα της (daily 28197): ο freshclam δούλεψε μέσα στο Job.
+    - Δεύτερη φορά: "skipped", ίδιο digest. Άρα το κόστος των 26 λεπτών το πληρώνουμε μόνο όταν αλλάζει ένα image.
+    - Workstation 8211: ALLOW, και ο A87-1 γράφει το ίδιο digest με τη σάρωση → απόδειξη ότι έτρεξε ΑΚΡΙΒΩΣ αυτό που σαρώθηκε.
+    - Ερώτηση "26 λεπτά δεν είναι πολλά;" → είναι η πρώτη φορά για 3 images μαζί, σε 2 CPU. Γίνεται στο deploy, όχι όταν ο
+      χρήστης ζητά workstation· ο χρήστης δεν περιμένει. Βελτίωση: τα images μοιράζονται το base, που σαρώνεται 3 φορές.
+    - Μένει: η δοκιμή με EICAR (ότι πράγματι μπλοκάρει) και με τον κανόνα OFF.
+
+8.9 EICAR: το μολυσμένο image βγήκε INFECTED (1 αρχείο, scan e425ec8a-…). Το DENY και το OFF δοκιμάστηκαν μόνο με unit tests.
+    Ο A.8.7 ΟΛΟΚΛΗΡΩΘΗΚΕ· ΤΟ TIER 1 ΟΛΟΚΛΗΡΩΘΗΚΕ (μένει ανοιχτό μόνο το 5.1.6 του A.8.27).
