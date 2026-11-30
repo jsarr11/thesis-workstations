@@ -1254,3 +1254,13 @@ NIST SP 800-190 §4.1.3 (Embedded malware): τα images μπορεί να περ
        scan_report_sha256 704eed7745b4382d77e5bc900e247e0131b2caf7dc1bacf66ec690200016b774, age_days 0,
        scanner "ClamAV 1.5.5/28197/Mon Nov 30 06:27:54 2026".
     Εκκρεμούν: βήμα 5 (EICAR → INFECTED και DENY) και βήμα 6 (A.8.7 OFF).
+
+    5. EICAR (30/11/2026): image workstation-profile:eicar-test = developer + /tmp/eicar.com, digest sha256:9b7363d79c99f5ab…
+       node src/malware.js workstation-profile:eicar-test →
+         [MALWARE] workstation-profile:eicar-test: INFECTED sha256:9b7363d79c99… infected=1
+         [MALWARE] scan e425ec8a-79cf-48a5-aac2-4b7cf958ca86 COMPLETED sha256=9b40311db98b091cc9995e332c6e66b71325b4cba1618efbf2342245244bd6df db=daily 28197
+    Δεν έγιναν στο VM (απόφαση του χρήστη): το curl στο /evaluate με το eicar image (DENY) και ο κανόνας OFF· καλύπτονται από τα
+    unit tests (A.8.7 INFECTED → BLOCKED/DENY, A.8.7 OFF → VIOLATION_NOT_ENFORCED/ALLOW).
+    Καθάρισμα όταν θέλει ο χρήστης: sudo k3s ctr -n k8s.io images rm docker.io/library/workstation-profile:eicar-test·
+    sudo docker rmi workstation-profile:eicar-test
+    Κάλυψη: ο A.8.7 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots.
