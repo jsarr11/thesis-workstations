@@ -2,7 +2,7 @@
 
 > Αυτόνομο εργαλείο ελέγχου συμμόρφωσης (compliance) και αυτόματης αποκατάστασης (auto-remediation) για workloads σε Kubernetes, με βάση το ISO/IEC 27001:2022 Annex A.8 και τα CIS Benchmarks.
 
-**Κατάσταση (v0.6.0):** λειτουργεί το API (`/evaluate`) με έξι κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management**, **A.8.31 Separation of environments** και **A.8.12 Data leakage prevention**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
+**Κατάσταση (v0.7.0):** λειτουργεί το API (`/evaluate`) με έξι κανόνες, **A.8.9 Configuration management**, **A.8.28 Secure coding**, **A.8.2 Privileged access rights**, **A.8.6 Capacity management**, **A.8.31 Separation of environments** και **A.8.12 Data leakage prevention**, μαζί με την επανεξέταση του cluster (`/cluster/scan`: kube-bench + Pod Security Admission), της οποίας η μέτρηση διορθώνεται στον κόμβο (**A.8.27 Secure system architecture**). Η πλατφόρμα της διπλωματικής το χρησιμοποιεί σε κάθε deploy.
 
 ---
 
@@ -70,6 +70,7 @@ CI/CD ───────────────► CLI                έλε
 |---|---|
 | CIS Kubernetes Benchmark για το cluster (nodes, control plane, policies) | **kube-bench** (`aquasec/kube-bench:v0.15.6`), ως Job στο namespace `compliance-system`. Αναγνωρίζει μόνο του το k3s και διαλέγει το αντίστοιχο benchmark |
 | Pod Security Admission στα namespaces των workloads (CIS 5.2.1, δεύτερη γραμμή άμυνας) | έλεγχος των labels `pod-security.kubernetes.io/*`: `enforce: baseline` ή `restricted` = συμμορφούμενο |
+| **A.8.27**: σωστή μέτρηση (v0.7.0) | Το kube-bench τρέχει με δικό του ServiceAccount (`kube-bench`) με δικαίωμα **μόνο ανάγνωσης** (get/list) σε ρόλους RBAC, service accounts, pods και namespaces, ώστε οι έλεγχοι 5.1.x να μετρούν αντί να αποτυγχάνουν με Forbidden. Στο k3s τα ορίσματα του API server, του controller manager, του scheduler και του kubelet φαίνονται μόνο στο log της υπηρεσίας, και το `journalctl` του κόμβου δεν τρέχει μέσα στο container του kube-bench: ο engine, που τρέχει στον ίδιο κόμβο, ξαναμετρά αυτούς τους ελέγχους (21 του k3s CIS) με `journalctl -b -u k3s` και τα ίδια κριτήρια, και γράφει την τιμή που βρήκε (`observed`) και την αρχική κατάσταση του kube-bench (`kube_bench_status`). Οι χειροκίνητοι έλεγχοι μένουν WARN. Τα σύνολα του kube-bench κρατιούνται ως `totals_reported_by_kube_bench` |
 
 Κάθε scan αποθηκεύεται ως **cluster-logs** (με SHA-256), και το τελευταίο scan μπαίνει αυτούσιο στην ενότητα `cluster_review` κάθε report αξιολόγησης (workspace-logs). Το εργαλείο **δεν** αποφασίζει πότε τρέχει: η πλατφόρμα το καλεί (π.χ. καθημερινά, σε κάθε deploy, κατ' απαίτηση).
 
@@ -151,7 +152,7 @@ data/
 - **Το hardening των images** (αφαίρεση sudo, pinning εκδόσεων, υπογραφή). Γίνεται στο build της πλατφόρμας· το εργαλείο ελέγχει το αποτέλεσμα (scans, υπογραφή).
 - **Την υποδομή** (namespaces με τα labels του Pod Security Admission, audit logging του k3s, Ingress, TLS). Το εργαλείο ελέγχει ότι υπάρχουν και αναφέρει όσα λείπουν.
 
-**Γνωστό ρίσκο:** για το kube-bench το εργαλείο χρησιμοποιεί το kubeconfig του μηχανήματος (πλήρη δικαιώματα στο cluster). Θα αντικατασταθεί από δικό του ServiceAccount με ελάχιστα δικαιώματα (κανόνας A.8.3).
+**Γνωστό ρίσκο:** για να στήσει το Job του kube-bench το εργαλείο χρησιμοποιεί το kubeconfig του μηχανήματος (πλήρη δικαιώματα στο cluster). Το ίδιο το kube-bench τρέχει πια με δικό του ServiceAccount μόνο ανάγνωσης (v0.7.0)· ο λογαριασμός του εργαλείου θα περιοριστεί με τον κανόνα A.8.3.
 
 Τι χρειάζεται να κάνει μια πλατφόρμα για να το χρησιμοποιήσει: [integration-instructions.md](integration-instructions.md).
 
@@ -165,6 +166,7 @@ compliance-engine/
 │   ├── store.js         αποθήκευση reports και log αποφάσεων
 │   ├── workload.js      εντοπισμός του Pod spec (Pod, Deployment, StatefulSet, DaemonSet, Job, CronJob)
 │   ├── cluster.js       επανεξέταση του cluster: kube-bench (Job) και Pod Security Admission, μέσω kubectl
+│   ├── node-check.js    A.8.27: επαναμέτρηση στον κόμβο (journalctl) όσων ελέγχων το kube-bench δεν μέτρησε
 │   ├── canonical.js     κανονικοποιημένο JSON και SHA-256
 │   ├── config.js        ρυθμίσεις από .env
 │   └── rules/           ένας κανόνας ανά αρχείο

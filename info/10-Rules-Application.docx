@@ -952,3 +952,68 @@ Scheme", 11.3 "Protect Recovery Data", όλα "Subset" (ο κανόνας καλ
     Παρατήρηση: η ΑΠΑΝΤΗΣΗ του /evaluate επιστρέφει το manifest του καλούντος (άρα και την τιμή που έστειλε ο ίδιος)· το
     report που αποθηκεύεται δεν την περιέχει. Η απάντηση έχει μόνο τη σύνοψη ανά κανόνα· τα checks είναι στο report.
     Κάλυψη: ο A.8.12 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots.
+
+
+
+7. A.8.27 Secure system architecture and engineering principles  (κώδικας και tests έτοιμα, 30/11/2026 16:52· εκκρεμεί η δοκιμή στο VM)
+
+Ανάλυση
+    ISO: η αρχιτεκτονική και η μηχανική του συστήματος ακολουθούν αρχές ασφάλειας. Στο project: το cluster (k3s)
+    ελέγχεται περιοδικά με το CIS Kubernetes Benchmark (kube-bench, μέσα από τον engine: POST /cluster/scan). Υπήρχε ήδη
+    από τον A.8.9 («reviewed»). Πρόβλημα: η μέτρηση ήταν λάθος· από τα 28 FAIL τα περισσότερα ήταν ψεύτικα.
+    CIS: k3s CIS benchmark (kube-bench k3s-cis-1.9), ενότητες 1 (control plane), 4 (κόμβος), 5.1 (RBAC). CIS Controls 12.2, 16.10.
+    Αιτίες (από το report του 30/11/2026, workstation 9968):
+      1. journalctl: στο k3s τα ορίσματα του API server/controller manager/scheduler/kubelet φαίνονται ΜΟΝΟ στο log της
+         υπηρεσίας. Το kube-bench τρέχει το journalctl του κόμβου μέσα στο container του, όπου δεν τρέχει (λείπουν
+         βιβλιοθήκες: "Error loading shared library libacl.so.1"). 18 FAIL με αυτό το λάθος, 3 FAIL χωρίς λάθος (1.2.4,
+         1.2.22, 1.2.24: το grep απλώς δεν βρίσκει τιμή), 4 WARN χειροκίνητοι (1.2.9, 1.2.27, 1.3.1, 3.2.1).
+      2. RBAC: το Job τρέχει με τον λογαριασμό default του compliance-system → 5.1.1 "Forbidden".
+    Στο VM: δεν υπάρχει /etc/rancher/k3s/config.yaml, το k3s ξεκινά ως "k3s server" χωρίς ορίσματα, ο χρήστης του engine
+    διαβάζει το journalctl -u k3s χωρίς sudo (π.χ. --anonymous-auth=false --authorization-mode=Node,RBAC
+    --bind-address=127.0.0.1), ο engine τρέχει με pm2 στον κόμβο, στο compliance-system υπάρχει μόνο το SA default.
+
+Υλοποίηση (engine 0.7.0· ruleset 0.6.0 γιατί οι κανόνες δεν άλλαξαν)
+    compliance-engine/src/cluster.js
+      - scannerRbacManifest(): ServiceAccount kube-bench + ClusterRole compliance-engine-kube-bench (ΜΟΝΟ get, list σε
+        roles, rolebindings, clusterroles, clusterrolebindings, serviceaccounts, pods, namespaces) + ClusterRoleBinding.
+        Το Job τρέχει με serviceAccountName: kube-bench.
+      - withNodeCheck(): μετά το kube-bench, επαναμέτρηση στον κόμβο· σύνολα από τα διορθωμένα αποτελέσματα· τα σύνολα του
+        kube-bench κρατιούνται (kube_bench.totals_reported_by_kube_bench)· kube_bench.node_check: μέθοδος, candidates,
+        rechecked, components_found, error.
+    compliance-engine/src/node-check.js (νέο)
+      - readNodeArgs(): journalctl -b -u k3s -u k3s-agent --no-pager -o cat (σταθερή εντολή, χωρίς shell, γραμμή-γραμμή,
+        timeout 60 s)· κρατά τα ορίσματα της ΤΕΛΕΥΤΑΙΑΣ γραμμής "Running <component>" κάθε συστατικού.
+      - CHECKS: 21 έλεγχοι με συστατικό, όρισμα και κριτήριο του kube-bench (1.2.1, 1.2.4-1.2.8, 1.2.10, 1.2.14, 1.2.15,
+        1.2.22, 1.2.24-1.2.26, 1.2.29, 1.3.2-1.3.5, 1.4.1, 1.4.2, 4.2.4).
+      - recheck(): κάθε FAIL/WARN αυτών των ελέγχων ξαναμετριέται → status PASS/FAIL, kube_bench_status, checked_by,
+        observed (π.χ. --anonymous-auth=false), expected· το παραπλανητικό reason φεύγει. Οι χειροκίνητοι μένουν WARN.
+        Μεγάλα reasons κόβονται στους 300 χαρακτήρες.
+      - Αν το journalctl δεν διαβάζεται: τα αποτελέσματα μένουν ως έχουν, το σφάλμα γράφεται. CLUSTER_NODE_CHECK=false
+        για απενεργοποίηση.
+    Καμία αλλαγή στον manager/ και στα workstations.
+
+Tests
+    Unit: 89/89 (11 νέα στο test/node-check.test.js + 1 ενημερωμένο στο cluster.test.js). Integration: 139/139.
+    Δοκιμή πάνω στα ΠΡΑΓΜΑΤΙΚΑ αποτελέσματα του report της 30/11 (workstation 9968): αναγνωρίζονται και τα 21 ψεύτικα
+    FAIL· τα 4 που μένουν είναι οι χειροκίνητοι WARN· τα αποτελέσματα από ~500 KB σε ~62 KB (το review μπαίνει σε κάθε
+    workspace-logs). Τα αληθινά (πιθανά) FAIL που μένουν: 1.1.9, 1.1.10 (CNI), 1.1.20 (πιστοποιητικά), 5.1.1, 5.1.3,
+    5.1.5, 5.1.6 (RBAC/service accounts, τώρα μετριούνται σωστά).
+
+Δοκιμή στο VM (εκκρεμεί, μετά το push)
+    1. curl -s http://localhost:5100/health → "engine":"0.7.0"
+    2. Policy Checklist → «▶ Έλεγχος cluster (CIS) τώρα». Στο VM:
+         kubectl -n compliance-system get sa kube-bench
+         kubectl get clusterrole compliance-engine-kube-bench -o jsonpath='{.rules[*].verbs}'
+    3. Από το cluster-logs: summary (πριν 31/28/57/14), totals_reported_by_kube_bench, node_check.rechecked, observed
+       των ελέγχων, αποτελέσματα του 5.1.x.
+    4. Για κάθε FAIL που μένει: διόρθωση ή γραπτή αιτιολόγηση (ίδιος κανόνας, επόμενο βήμα).
+
+Κάλυψη
+    καλύπτεται     → 16.10 (μερικώς): σωστή μέτρηση του control plane του k3s και του RBAC, με αποδεικτικό ανά έλεγχο
+    μερικώς        → τα αληθινά FAIL που θα μείνουν: διόρθωση ή αιτιολόγηση (εκκρεμεί)
+    δεν καλύπτεται → αρχές αρχιτεκτονικής πέρα από το cluster (π.χ. threat modelling)· ο λογαριασμός του ίδιου του engine
+                     έχει ακόμα το kubeconfig του admin (κανόνας A.8.3)
+
+Πηγές
+    - kube-bench, k3s-cis-1.9 (cfg/k3s-cis-1.9): https://github.com/aquasecurity/kube-bench
+    - K3s CIS Self-Assessment Guide: https://docs.k3s.io/security/self-assessment-1.8

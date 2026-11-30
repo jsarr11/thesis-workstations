@@ -96,7 +96,10 @@ test('scan: creates the scan namespace and Job, reads results, checks PSA, delet
   const applied = fake.calls.filter((c) => c.args[0] === 'apply').map((c) => JSON.parse(c.input));
   assert.equal(applied[0].kind, 'Namespace');
   assert.equal(applied[0].metadata.labels['pod-security.kubernetes.io/enforce'], 'privileged');
-  assert.equal(applied[1].kind, 'Job');
+  assert.equal(applied[1].kind, 'List');
+  assert.deepEqual(applied[1].items.map((i) => i.kind), ['ServiceAccount', 'ClusterRole', 'ClusterRoleBinding']);
+  assert.equal(applied[2].kind, 'Job');
+  assert.equal(applied[2].spec.template.spec.serviceAccountName, 'kube-bench');
   assert.ok(fake.calls.some((c) => c.args[0] === 'delete' && c.args[1] === 'job'), 'job is cleaned up');
 });
 

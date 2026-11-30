@@ -38,6 +38,9 @@ function loadConfig(env = process.env, envFile = path.join(ENGINE_DIR, '.env')) 
       kubeBenchImage: values.KUBE_BENCH_IMAGE || 'docker.io/aquasec/kube-bench:v0.15.6',
       kubeBenchBenchmark: values.KUBE_BENCH_BENCHMARK || '', // κενό = αυτόματη αναγνώριση (π.χ. k3s-cis-1.x)
       scanTimeoutSeconds: Number.parseInt(values.CLUSTER_SCAN_TIMEOUT_SECONDS || '300', 10),
+      // A.8.27: επαναμέτρηση στον κόμβο (ο engine τρέχει στον ίδιο κόμβο με το k3s) όσων το kube-bench δεν μέτρησε
+      nodeCheck: (values.CLUSTER_NODE_CHECK || 'true') !== 'false',
+      journalctl: values.JOURNALCTL || 'journalctl',
     },
   };
   if (config.apiKey.length < 32) {
