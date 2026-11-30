@@ -1,12 +1,12 @@
 {
   "report_type": "compliance-evaluation",
   "schema_version": 1,
-  "report_id": "4c2f0d9d-e5f5-49e2-8265-cd0ce32553ea",
+  "report_id": "4b3cb275-a7de-43ba-accf-8efe05148c63",
   "generated_at": "2026-10-15T15:41:55.060Z",
   "engine": {
     "name": "compliance-engine",
-    "version": "0.3.0",
-    "ruleset_version": "0.3.0"
+    "version": "0.4.0",
+    "ruleset_version": "0.4.0"
   },
   "subject": {
     "kind": "Pod",
@@ -31,12 +31,13 @@
     "rules_enabled": [
       "A.8.9",
       "A.8.28",
-      "A.8.2"
+      "A.8.2",
+      "A.8.6"
     ],
     "rules_disabled": [],
-    "checks_total": 12,
-    "passed": 9,
-    "remediated": 3,
+    "checks_total": 14,
+    "passed": 10,
+    "remediated": 4,
     "blocked": 0,
     "violations_not_enforced": 0
   },
@@ -193,12 +194,75 @@
           "status": "PASS"
         }
       ]
+    },
+    {
+      "rule": "A.8.6",
+      "title": "Capacity management",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.6",
+        "name": "Capacity management"
+      },
+      "source": "Kubernetes resource requests and limits (Kubernetes documentation; NSA/CISA Kubernetes Hardening Guide)",
+      "enabled": true,
+      "setting_changed_by": "admin@example.com",
+      "setting_changed_at": "2026-10-15T09:10:00.000Z",
+      "parameters": {
+        "source": "platform",
+        "requests": {
+          "cpu": "250m",
+          "memory": "512Mi"
+        },
+        "limits": {
+          "cpu": "1",
+          "memory": "1Gi"
+        }
+      },
+      "outcome": "REMEDIATED",
+      "checks": [
+        {
+          "check": "A86-1",
+          "title": "Containers must declare CPU and memory requests and limits",
+          "target": "spec.containers[0].resources",
+          "container": "workspace",
+          "before": null,
+          "expected": {
+            "requests": {
+              "cpu": "250m",
+              "memory": "512Mi"
+            },
+            "limits": {
+              "cpu": "1",
+              "memory": "1Gi"
+            }
+          },
+          "after": {
+            "requests": {
+              "cpu": "250m",
+              "memory": "512Mi"
+            },
+            "limits": {
+              "cpu": "1",
+              "memory": "1Gi"
+            }
+          },
+          "status": "REMEDIATED"
+        },
+        {
+          "check": "A86-2",
+          "title": "Requests must be valid quantities and must not exceed limits",
+          "target": "spec.containers[*].resources",
+          "before": null,
+          "expected": null,
+          "status": "PASS"
+        }
+      ]
     }
   ],
   "unknown_rules": [],
   "manifest": {
     "sha256_before": "8f11399def6089d6858db2995dd63b85d7bce9e16ec1bd40566dd8d5786b8a99",
-    "sha256_after": "d7043b143ae8b8deae033a6a760df823f88ff45aaa4797ece1f3959bf675fc6e",
+    "sha256_after": "a858bce798a64b5af548d3dd6efd37775241216ce80da1b0a3ce9cd450403ebc",
     "changed": true
   },
   "cluster_review": {
@@ -374,6 +438,29 @@
         {
           "id": "CIS-5.2.9",
           "title": "Minimize the admission of containers with added capabilities",
+          "remediation": "block"
+        }
+      ]
+    },
+    {
+      "id": "A.8.6",
+      "title": "Capacity management",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.6",
+        "name": "Capacity management"
+      },
+      "source": "Kubernetes resource requests and limits (Kubernetes documentation; NSA/CISA Kubernetes Hardening Guide)",
+      "description": "The use of resources shall be monitored and adjusted in line with current and expected capacity requirements.",
+      "checks": [
+        {
+          "id": "A86-1",
+          "title": "Containers must declare CPU and memory requests and limits",
+          "remediation": "auto"
+        },
+        {
+          "id": "A86-2",
+          "title": "Requests must be valid quantities and must not exceed limits",
           "remediation": "block"
         }
       ]

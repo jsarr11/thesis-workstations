@@ -534,3 +534,129 @@ Pod Security Admission: το enforce μένει baseline (απόφαση σε ξ
          privileged → Forbidden: violates PodSecurity "baseline:latest": privileged
                      (container "priv-test" must not set securityContext.privileged=true)
     Κάλυψη: ο A.8.2 ΟΛΟΚΛΗΡΩΘΗΚΕ (κώδικας, tests, VM). Μένουν μόνο τα screenshots (09-to-do, S26–S30).
+
+
+
+
+
+4. A.8.6 Capacity management (30/11/2026 13:17, 08-workflow Step 46)
+
+Τι λέει το ISO
+
+"The use of resources shall be monitored and adjusted in line with current and expected capacity requirements."
+(ISO/IEC 27001:2022, Annex A.8.6)
+
+Δηλαδή: οι πόροι (CPU, μνήμη, δίσκος) σχεδιάζονται, μοιράζονται και παρακολουθούνται, ώστε να μη σταματήσει μια
+υπηρεσία επειδή κάποιος άλλος τους εξάντλησε.
+Στο project καλύπτουμε ΕΝΑ μετρήσιμο κομμάτι του: κάθε workstation έχει δηλωμένες ανάγκες (requests) και ανώτατα όρια
+(limits) CPU και μνήμης, ανά profile, ώστε κανένα να μη μπορεί να «φάει» όλο το VM.
+
+Επίσημο mapping CIS Controls v8 → ISO: A.8.6 → μόνο το safeguard 8.3 "Ensure Adequate Audit Log Storage" (Subset).
+Αφορά χώρο για τα logs, όχι CPU/μνήμη. Τα Kubernetes resource requests/limits δεν αναφέρονται στο mapping· η
+αντιστοίχιση στον A.8.6 είναι απόφαση του project (αρχική ανάλυση, 04 §10: "resource limits και ResourceQuotas", και
+05: τιμές ανά profile). Δεν υπάρχει έλεγχος του CIS Kubernetes Benchmark v1.8 για resource limits.
+Πηγές του κανόνα: τεκμηρίωση του Kubernetes (Resource Management for Pods and Containers) και NSA/CISA Kubernetes
+Hardening Guide (ενότητα για resource policies / denial of service).
+
+Εξήγηση
+
+requests: πόσους πόρους χρειάζεται το container. Ο scheduler τοποθετεί το Pod μόνο σε κόμβο που τους έχει ελεύθερους.
+limits:   το ανώτατο όριο. CPU πάνω από το όριο → το container «φρενάρεται» (throttling).
+          Μνήμη πάνω από το όριο → ο πυρήνας τερματίζει τη διεργασία (OOMKilled). Τα άλλα workstations δεν επηρεάζονται.
+Χωρίς limits ένα workstation (π.χ. ένα script που γεμίζει τη μνήμη) μπορεί να εξαντλήσει το VM και να ρίξει τα υπόλοιπα
+workstations, τον Manager και το ίδιο το k3s (denial of service).
+Τα όρια τα επιβάλλει ο πυρήνας μέσω cgroups (μέσα στο container: /sys/fs/cgroup/memory.max, /sys/fs/cgroup/cpu.max).
+
+Πώς το λύνω
+
+Δύο έλεγχοι στο engine (ίδια λογική: remediate όταν η διόρθωση δεν αλλάζει κάτι που ζήτησε ρητά ο συντάκτης, αλλιώς block):
+    A86-1 (auto)   λείπει κάποιο από requests.cpu, requests.memory, limits.cpu, limits.memory σε container ή init container
+                   → διόρθωση: όσα λείπουν συμπληρώνονται με τις τιμές του profile· όσα υπάρχουν ΔΕΝ αλλάζουν.
+    A86-2 (block)  άκυρη ποσότητα (π.χ. "lots") ή requests μεγαλύτερα από limits → BLOCK με αιτιολογία.
+                   (Το Kubernetes θα απέρριπτε το Pod έτσι κι αλλιώς, αλλά με ασαφές σφάλμα και χωρίς αποδεικτικό.)
+Νέο στοιχείο: ο κανόνας έχει ΠΑΡΑΜΕΤΡΟΥΣ (τα όρια). Ο engine δέχεται πλέον params ανά κανόνα:
+    - από την πλατφόρμα, ως κείμενο "requests.cpu=250m, requests.memory=512Mi, limits.cpu=1, limits.memory=1Gi"
+      ή ως αντικείμενο· ό,τι λείπει παίρνει την προεπιλογή του engine (οι τιμές του Developer).
+    - άκυρες τιμές από την πλατφόρμα → ο engine ΔΕΝ μαντεύει: BLOCK (A86-1 BLOCKED, DENY).
+    - το report γράφει ποιες τιμές χρησιμοποιήθηκαν και από πού (parameters.source = platform / engine-default).
+Τιμές ανά profile (από το 05), στη στήλη «Τιμή» (custom_value) του Policy Checklist:
+    Software Developer       requests 250m / 512Mi   limits 1 CPU / 1Gi
+    Data Analyst             requests 500m / 1Gi     limits 2 CPU / 4Gi
+    DevOps / Cloud Security  requests 250m / 512Mi   limits 1 CPU / 2Gi
+Διακόπτης ON/OFF ανά profile στο Policy Checklist, όπως οι άλλοι κανόνες.
+
+Τι αλλάζει στο manager/ (εγκρίθηκε από τον χρήστη)
+    manager/workstations.js: 2 γραμμές. Το SELECT διαβάζει και το custom_value και το στέλνει ως params του κανόνα.
+    Καμία λογική ελέγχου στην πλατφόρμα· ο έλεγχος και η επιλογή των προεπιλογών είναι στον engine.
+    (manager/compliance.js: μόνο το σχόλιο του σχήματος του αιτήματος.)
+    Το admin.html ΗΔΗ δείχνει τη στήλη custom_value (ως τώρα κενή, «-»). Δεν υπάρχει UI για αλλαγή τιμής· αλλάζει με SQL
+    ή με νέο migration (μελλοντικά στο UI του engine).
+
+Υλοποίηση του A.8.6 (30/11/2026 13:17)
+
+Πού βρίσκεται
+    compliance-engine/src/rules/a-8-6-capacity-management.js   (ο κανόνας, μαζί με τον parser των ποσοτήτων του Kubernetes)
+    compliance-engine/src/engine.js                             (params ανά κανόνα → evaluate(spec, params), "parameters" στο report)
+    compliance-engine/src/rules/index.js                        (μία γραμμή· ruleset 0.4.0, engine 0.4.0)
+    compliance-engine/test/capacity-management.test.js          (12 tests)
+    database/migrations/006_a86_capacity_management.sql         (A.8.6 στα 3 profiles, ON, με τις τιμές τους)
+    manager/workstations.js                                     (2 γραμμές: custom_value → params)
+
+Στο σημερινό manifest των workstations ο κανόνας βρίσκει μία παράβαση: το container δεν έχει resources.
+Με τον κανόνα ON: resources = τιμές του profile, report REMEDIATED (before null, after οι τιμές).
+Με τον κανόνα OFF: το manifest μένει χωρίς resources, report DISABLED_VIOLATIONS_FOUND με το ποιος τον έκλεισε.
+Με ON και τους τέσσερις κανόνες: 14 έλεγχοι, 10 PASS, 4 REMEDIATED (5.2.6, 5.2.7a, 5.2.10, A86-1), ALLOW.
+
+Αποδεικτικά (για ISO)
+    Ίδια με τους άλλους κανόνες: report ανά workstation (workspace-logs) με τις τιμές που εφαρμόστηκαν (parameters),
+    log αποφάσεων, εγγραφές COMPLIANCE / A.8.6 στο Audit Trail, SHA-256 κάθε report. Δείγμα:
+    compliance-engine/examples/sample-report.json (ξαναπαράχθηκε με τους τέσσερις κανόνες, ίδιο sha256_before).
+
+Δοκιμές
+    55 unit tests του engine (43 + 12 νέα), όλα PASS. Τα νέα καλύπτουν: τιμές από την πλατφόρμα, προεπιλογές,
+    μερικές τιμές, OFF, διατήρηση υπαρχουσών τιμών, init containers, requests > limits, άκυρες ποσότητες στο manifest,
+    άκυρες τιμές της πλατφόρμας (BLOCK), τον parser (250m = 0.25, 1Gi = 2^30, 1G = 10^9), Deployments, όλους μαζί.
+    Integration test (scratchpad: πραγματική PostgreSQL 15, πραγματικός Manager και engine, ψεύτικο Kubernetes API):
+    93 έλεγχοι, όλοι PASS (ήταν 62), μεταξύ τους:
+        - migration 006 στην εκκίνηση, επανεκτελέσιμο, A.8.6 ON στα 3 profiles με τις σωστές τιμές στη στήλη «Τιμή»
+        - όλοι ON: στο Kubernetes φτάνουν τα resources του Developer, 4 REMEDIATED, parameters.source = platform,
+          εγγραφή A.8.6 REMEDIATED στο Audit Trail
+        - μόνο A.8.6 OFF: χωρίς resources, οι άλλοι κανόνες ισχύουν, DISABLED_VIOLATIONS_FOUND με το email του admin
+        - άκυρη τιμή στο checklist ("limits.memory=lots", "requests.memory=8Gi, limits.memory=1Gi"): FAILED,
+          τίποτα στο Kubernetes, COMPLIANCE-GATE DENIED, A.8.6 BLOCKED στο report
+        - Data Analyst 2 CPU / 4Gi, DevOps 1 CPU / 2Gi στο Kubernetes
+        - ακεραιότητα report και fail-closed, όπως πριν
+    Σημείωση: η βιβλιοθήκη του Kubernetes γράφει limits πριν από requests· η σύγκριση στο test δεν εξαρτάται από τη σειρά.
+
+Δοκιμή στο VM (εκκρεμεί, την κάνει ο χρήστης μετά το push)
+    1. Μετά το deploy: curl -s http://localhost:5100/health → "rules":["A.8.9","A.8.28","A.8.2","A.8.6"]
+       pm2 logs manager → [MIGRATE] Applied 006_a86_capacity_management.sql
+       Policy Checklist → A.8.6 σε κάθε profile (ON) με τις τιμές στη στήλη «Τιμή».
+    2. Νέο workstation Software Developer (όλοι ON). Στο terminal του workstation:
+         cat /sys/fs/cgroup/memory.max     → 1073741824   (1Gi)
+         cat /sys/fs/cgroup/cpu.max        → 100000 100000 (1 CPU)
+         python3 -c "b = bytearray(1536 * 1024 * 1024)"   → Killed (η μνήμη ξεπερνά το 1Gi, ο πυρήνας σκοτώνει τη διεργασία)
+       Στο VM:
+         kubectl get pod <pod> -n workstations -o jsonpath='{.spec.containers[0].resources}'
+       workspace-logs: A.8.6 → REMEDIATED, parameters.source "platform", A86-1 before null, after οι τιμές.
+    3. A.8.6 OFF για το profile, νέο workstation: memory.max → max, cpu.max → max 100000, jsonpath χωρίς resources,
+       report DISABLED_VIOLATIONS_FOUND με το email του admin. (Το python με 1.5G ΔΕΝ το τρέχουμε εδώ: θα έπαιρνε
+       μνήμη από όλο το VM.)
+    4. Ένα workstation Data Analyst (A.8.6 ON): memory.max → 4294967296, cpu.max → 200000 100000.
+
+Κάλυψη (τι καλύπτει και τι όχι)
+    καλύπτεται     → κάθε workstation με requests/limits CPU και μνήμης ανά profile, ON/OFF ανά profile, αποδεικτικά
+    δεν καλύπτεται → συνολικό όριο του namespace (ResourceQuota) και προεπιλογές του cluster (LimitRange), δηλαδή
+                     δεύτερη γραμμή άμυνας όταν κάποιος παρακάμψει την πλατφόρμα → 09-to-do
+                     ephemeral-storage (δίσκος) → μελλοντικά
+                     παρακολούθηση της χρήσης (monitoring, ειδοποιήσεις) → μελλοντικά (το ISO λέει και "monitored")
+                     8.3 (χώρος για logs) → εκτός εύρους του κανόνα
+    Το όριο του Data Analyst (4Gi) είναι ίσο με τη μνήμη του VM: τα limits δεν δεσμεύουν μνήμη (overcommit), το
+    requests 1Gi είναι αυτό που δεσμεύεται. Στο VM χωράνε λίγα workstations μαζί· στο cloud θα χρειαστεί μεγαλύτερος κόμβος.
+
+Πηγές
+    - Kubernetes docs, Resource Management for Pods and Containers:
+      https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+    - Kubernetes docs, Quantity (μονάδες m, Mi, Gi κ.λπ.)
+    - NSA/CISA Kubernetes Hardening Guide (v1.2, 2022), resource policies
+    - CIS Controls v8 mapping to ISO/IEC 27001:2022 (info/CIS-27001-Mapping): A.8.6 → 8.3 (Subset)

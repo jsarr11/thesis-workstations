@@ -32,7 +32,7 @@ async function request(path, { timeoutMs = TIMEOUT_MS, ...options } = {}) {
   return res;
 }
 
-// { manifest, rules: [{ id, enabled, changed_by, changed_at }], context } → { report_id, report_sha256, decision, compliant, summary, rules, manifest }
+// { manifest, rules: [{ id, enabled, changed_by, changed_at, params }], context } → { report_id, report_sha256, decision, compliant, summary, rules, manifest }
 async function evaluate(payload) {
   const res = await request('/evaluate', { method: 'POST', body: JSON.stringify(payload) });
   return res.json();
