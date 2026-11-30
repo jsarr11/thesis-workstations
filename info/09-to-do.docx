@@ -438,3 +438,12 @@ Admin dashboard
 ☐ Δοκιμή στο VM (10-Rules-Application, A.8.12 «Δοκιμή στο VM», βήματα 1–4)
 ☐ Screenshots A.8.12: Policy Checklist με την τιμή· terminal με «Read-only file system»· curl στο engine → DENY
 ☐ Αργότερα: sizeLimit στα emptyDir (μαζί με LimitRange/ResourceQuota του A.8.6)· Trivy secret scanning (A.8.8)
+
+
+Ενημέρωση 30/11/2026 16:30: A.8.12 στο VM (08-workflow, Step 51)
+☑ Δοκιμή στο VM: ON (9968: / ro, VS Code ok), OFF (7018: / rw), curl με κωδικό σε απλό κείμενο → DENY, 0 στο report
+☑ Αποτελέσματα στα 10, 11 και 001-Draft
+☑ ΚΑΝΟΝΑΣ A.8.12: μένουν μόνο τα screenshots
+☐ Ξανά ON ο A.8.12 στο Software Developer (αν δεν έγινε)
+☐ Screenshots A.8.12: Policy Checklist με την τιμή· terminal του workstation (Read-only file system, /proc/mounts)· curl
+  στο engine → DENY και grep 0

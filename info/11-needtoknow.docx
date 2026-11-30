@@ -728,3 +728,20 @@ Fail-closed (τι σημαίνει και πού είναι):
 6.7 Πού είναι τι
     - Κανόνας: a-8-12-data-leakage.js. Tests: data-leakage.test.js (12). Σύνολο 78/78. Integration 139/139.
     - Migration 008. Έκδοση 0.6.0. manager/: καμία αλλαγή.
+
+
+6.8 Η δοκιμή στο VM (30/11/2026 16:30): ο A.8.12 ΟΛΟΚΛΗΡΩΘΗΚΕ
+    - ON (workstation-admin-9968): το / είναι ro· touch στο /usr/local → "Read-only file system"· στο /home/workspace και
+      στο /tmp γράφει κανονικά· το VS Code δουλεύει. Report REMEDIATED: A812-1 null → true.
+    - OFF (workstation-admin-7018): το / είναι rw· touch στο /usr/local → "Permission denied". Report
+      DISABLED_VIOLATIONS_FOUND, 1 VIOLATION_NOT_ENFORCED.
+    - Αν ρωτήσουν "και με OFF δεν έγραψε στο /usr/local, άρα τι προσφέρει ο κανόνας;" → με OFF το εμπόδιο είναι μόνο τα
+      δικαιώματα αρχείων του χρήστη 1000 (το filesystem είναι εγγράψιμο: ό,τι ανήκει στον χρήστη στο image αλλάζει, και
+      μια ευπάθεια που δίνει root γράφει παντού). Με ON το ίδιο το filesystem είναι ro για ΟΛΟΥΣ: "Read-only file system".
+      Δύο διαφορετικά μηνύματα = δύο διαφορετικοί μηχανισμοί.
+    - Αν ρωτήσουν "το emptyDir στο HOME δεν κρύβει αρχεία του image;" → μετρήθηκε: στο OFF το HOME είχε μόνο .cache και
+      .openvscode-server (το image δεν έχει dotfiles εκεί)· στο ON τα ίδια. Τίποτα δεν χάθηκε.
+    - Αν ρωτήσουν "πώς ξέρεις ότι ο κωδικός δεν γράφεται στο report;" → curl με DB_PASSWORD=DUMMYVALUE123: DENY,
+      A812-2 BLOCKED, και grep -c DUMMYVALUE123 στο αποθηκευμένο report → 0. Το report γράφει μόνο το όνομα.
+    - Αν ρωτήσουν "η απάντηση του API όμως έχει την τιμή" → είναι το manifest που έστειλε ο ίδιος ο καλών, επιστρέφεται σε
+      αυτόν· δεν αποθηκεύεται (το report κρατά μόνο το sha256 του manifest).
