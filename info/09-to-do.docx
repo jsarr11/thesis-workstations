@@ -380,3 +380,10 @@ Admin dashboard
     S30 terminal workstation-admin-5340: sudo whoami → "unable to change to root gid"
 ☐ Στο Word: Ctrl+A και F9 για να ανανεωθούν τα περιεχόμενα του 001-Draft
 ☐ Επόμενο: σχετική διπλωματική και χρήση AI (σχόλια επιβλέποντα), απόφαση για seccomp/restricted, επόμενος κανόνας
+
+
+Ενημέρωση 30/11/2026 13:08: Για το τέλος (απόφαση του χρήστη)
+☐ seccompProfile: RuntimeDefault (CIS 5.7.2) ως έλεγχος του engine (πρόταση: στον A.8.9, αυτόματη διόρθωση) + tests + δοκιμή στο VM.
+  Χωρίς αυτό τα workstations τρέχουν Unconfined (όλα τα syscalls)· ο κίνδυνος μειώνεται ήδη από A.8.9, A.8.28, A.8.2.
+  Είναι γραμμένο ως περιορισμός στο 9.5 του draft.
+☐ enforce: restricted στο namespace: ΟΧΙ προς το παρόν (θα έκανε άχρηστο τον διακόπτη ON/OFF). Γράφεται στη διπλωματική ως συνειδητή επιλογή.
