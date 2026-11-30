@@ -1,12 +1,12 @@
 {
   "report_type": "compliance-evaluation",
   "schema_version": 1,
-  "report_id": "a328b582-a451-4c57-b789-e1e9cf89f4e7",
+  "report_id": "416cab44-cd30-4196-9e72-503fff56feb6",
   "generated_at": "2026-10-15T15:41:55.060Z",
   "engine": {
     "name": "compliance-engine",
-    "version": "0.5.0",
-    "ruleset_version": "0.5.0"
+    "version": "0.6.0",
+    "ruleset_version": "0.6.0"
   },
   "subject": {
     "kind": "Pod",
@@ -33,12 +33,13 @@
       "A.8.28",
       "A.8.2",
       "A.8.6",
-      "A.8.31"
+      "A.8.31",
+      "A.8.12"
     ],
     "rules_disabled": [],
-    "checks_total": 16,
-    "passed": 10,
-    "remediated": 6,
+    "checks_total": 19,
+    "passed": 12,
+    "remediated": 7,
     "blocked": 0,
     "violations_not_enforced": 0
   },
@@ -297,12 +298,61 @@
           "status": "REMEDIATED"
         }
       ]
+    },
+    {
+      "rule": "A.8.12",
+      "title": "Data leakage prevention",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.12",
+        "name": "Data leakage prevention"
+      },
+      "source": "CIS Kubernetes Benchmark v1.8, §5.4.1 (Secrets as files, not environment variables); NSA/CISA Kubernetes Hardening Guide and CIS Docker Benchmark (read-only root file system); no plain-text secrets in manifests",
+      "enabled": true,
+      "setting_changed_by": "admin@example.com",
+      "setting_changed_at": "2026-10-15T09:10:00.000Z",
+      "parameters": {
+        "source": "platform",
+        "writable": [
+          "/home/workspace",
+          "/tmp"
+        ]
+      },
+      "outcome": "REMEDIATED",
+      "checks": [
+        {
+          "check": "A812-1",
+          "title": "Containers must run with a read-only root file system and write only to declared volumes",
+          "target": "spec.containers[0].securityContext.readOnlyRootFilesystem",
+          "container": "workspace",
+          "before": null,
+          "expected": true,
+          "after": true,
+          "status": "REMEDIATED"
+        },
+        {
+          "check": "A812-2",
+          "title": "Manifests must not contain secrets in plain text",
+          "target": "spec.containers[*].env[*].value",
+          "before": null,
+          "expected": null,
+          "status": "PASS"
+        },
+        {
+          "check": "CIS-5.4.1",
+          "title": "Prefer using Secrets as files over Secrets as environment variables",
+          "target": "spec.containers[*].env[*].valueFrom.secretKeyRef, spec.containers[*].envFrom[*].secretRef",
+          "before": null,
+          "expected": null,
+          "status": "PASS"
+        }
+      ]
     }
   ],
   "unknown_rules": [],
   "manifest": {
     "sha256_before": "8f11399def6089d6858db2995dd63b85d7bce9e16ec1bd40566dd8d5786b8a99",
-    "sha256_after": "451dfde840aec39951d45efc9d8d75b1deddfe43859e46eb41d6b28159171985",
+    "sha256_after": "5e7e4086cbada4cd229076e662b400da5900c006594f10f48f3fb95dc0950144",
     "changed": true
   },
   "cluster_review": {
@@ -525,6 +575,34 @@
           "id": "A831-2",
           "title": "Pods must carry the label \"environment\" of their environment",
           "remediation": "auto"
+        }
+      ]
+    },
+    {
+      "id": "A.8.12",
+      "title": "Data leakage prevention",
+      "iso": {
+        "standard": "ISO/IEC 27001:2022",
+        "control": "A.8.12",
+        "name": "Data leakage prevention"
+      },
+      "source": "CIS Kubernetes Benchmark v1.8, §5.4.1 (Secrets as files, not environment variables); NSA/CISA Kubernetes Hardening Guide and CIS Docker Benchmark (read-only root file system); no plain-text secrets in manifests",
+      "description": "Data leakage prevention measures shall be applied to systems, networks and any other devices that process, store or transmit sensitive information.",
+      "checks": [
+        {
+          "id": "A812-1",
+          "title": "Containers must run with a read-only root file system and write only to declared volumes",
+          "remediation": "auto"
+        },
+        {
+          "id": "A812-2",
+          "title": "Manifests must not contain secrets in plain text",
+          "remediation": "block"
+        },
+        {
+          "id": "CIS-5.4.1",
+          "title": "Prefer using Secrets as files over Secrets as environment variables",
+          "remediation": "block"
         }
       ]
     }

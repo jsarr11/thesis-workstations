@@ -426,3 +426,15 @@ Admin dashboard
 ☑ ΚΑΝΟΝΑΣ A.8.31: μένουν μόνο τα screenshots
 ☐ Ξανά ON ο A.8.31 στο Software Developer (αν δεν έγινε)
 ☐ Screenshots A.8.31: Policy Checklist με τις τιμές· kubectl jsonpath 1608/7765· curl στο engine → DENY
+
+
+Ενημέρωση 30/11/2026 16:14: κανόνας A.8.12 Data leakage prevention (08-workflow, Step 50)
+☑ Κανόνας στο engine (A812-1 read-only root + emptyDir, A812-2 secrets ως απλό κείμενο, CIS-5.4.1 secrets ως μεταβλητές),
+  engine/ruleset 0.6.0, καμία αλλαγή στον Manager
+☑ Migration 008 (A.8.12 ON, writable=/home/workspace, /tmp)
+☑ 78/78 unit tests, integration test 139/139
+☑ Τεκμηρίωση repo, 10 (ενότητα 6), 11 (ενότητα 6), 001-Draft
+☐ Commit και merge (μετά από έγκριση), push από τον χρήστη
+☐ Δοκιμή στο VM (10-Rules-Application, A.8.12 «Δοκιμή στο VM», βήματα 1–4)
+☐ Screenshots A.8.12: Policy Checklist με την τιμή· terminal με «Read-only file system»· curl στο engine → DENY
+☐ Αργότερα: sizeLimit στα emptyDir (μαζί με LimitRange/ResourceQuota του A.8.6)· Trivy secret scanning (A.8.8)

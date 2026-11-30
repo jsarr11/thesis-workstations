@@ -242,9 +242,10 @@ Configuration (`manager/.env`): `SESSION_TTL_HOURS` (default `10`), `REPORT_TIME
   - [x] Rule A.8.2 Privileged access rights (CIS Kubernetes 5.2.2, 5.2.8–5.2.10: `capabilities.drop: ["ALL"]`, privileged containers and added capabilities are blocked), switchable per profile
   - [x] Rule A.8.6 Capacity management (CPU and memory requests and limits per profile, shown in the Policy Checklist; requests above limits are blocked), switchable per profile
   - [x] Rule A.8.31 Separation of environments (CIS Kubernetes 5.7.1, 5.7.4: dedicated namespace, never `default`, and an `environment` label on every Pod), switchable per profile
+  - [x] Rule A.8.12 Data leakage prevention (read-only root file system with writable folders per profile; no plain-text secrets in manifests; CIS Kubernetes 5.4.1: Secrets as files, never as environment variables), switchable per profile
   - [x] A.8.9 second line of defence and review: dedicated `workstations` namespace with Pod Security Admission (`enforce: baseline`), daily / on-deploy / on-demand cluster review with kube-bench (`cluster-logs`, also embedded in every workspace-logs)
   - [ ] Stage 1: image scanning with Trivy (0 Critical / 0 High gate)
-  - [ ] Stage 2: remaining manifest rules (read-only root FS, NetworkPolicies)
+  - [ ] Stage 2: remaining manifest rules (NetworkPolicies)
   - [ ] Stage 3: admission gate (Kyverno or OPA Gatekeeper)
   - [ ] Stage 4: bootstrap verification
   - [ ] Live remediation status in the UI and structured JSON audit evidence
